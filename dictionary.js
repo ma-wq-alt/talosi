@@ -1066,105 +1066,20 @@ const TALOSI_DATA = {
             { t: "Kisosela kema linata koya.", r: "Радуга создаёт красоту здесь." },
             { t: "Muko na nuako, tayu na kosa,", r: "Покой вечером, костёр на берегу," },
             { t: "Saiko yehawai, aokosa!", r: "Вечное счастье, без границ!" },
-                        { t: "Tawelo, kanoa... Mūko nolo... Talosi... sena tayu...", r: "Привет, друг... Спокойной ночи... Талоси... одно сердце..." }
+            { t: "Tawelo, kanoa... Mūko nolo... Talosi... sena tayu...", r: "Привет, друг... Спокойной ночи... Талоси... одно сердце..." }
         ]
     },
 
-    // Структура курса (12 модулей)
-    course: [
-        {
-            id: 1, title: "Первые шаги", icon: "fa-shoe-prints",
-            levels: [
-                { q: "Как сказать 'Я'?", options: ["eo", "ai", "sewa"], correct: 1 },
-                { q: "Выберите перевод 'Ты'", options: ["ai", "sewa", "eo"], correct: 2 },
-                { q: "Переведите: 'Он друг'", options: ["Sewa se kanoa", "Ai se kanoa", "Eo se kanoa"], correct: 0 },
-                { q: "Что значит 'Kanoa'?", options: ["Враг", "Друг", "Дом"], correct: 1 }
-            ]
-        },
-        {
-            id: 2, title: "Природа", icon: "fa-leaf",
-            levels: [
-                { q: "Как будет 'Море'?", options: ["sela", "suwa", "loma"], correct: 1 },
-                { q: "'Остров' это...", options: ["lomasuwa", "suwaloma", "lomati"], correct: 0 },
-                { q: "Переведите: 'Солнце светит'", options: ["Sela selake", "Suwa selake", "Sela tela"], correct: 0 }
-            ]
-        },
-        {
-            id: 3, title: "Семья", icon: "fa-users",
-            levels: [
-                { q: "Мама на Talosi?", options: ["toki", "māna", "koloa"], correct: 1 },
-                { q: "Мой отец", options: ["Ti toki", "Ai ti toki", "Tokiti ai"], correct: 1 },
-                { q: "Семья", options: ["koloa", "kanoa", "maku"], correct: 0 }
-            ]
-        },
-        {
-            id: 4, title: "Еда", icon: "fa-utensils",
-            levels: [
-                { q: "Вкусный суп", options: ["Malu suwama", "Suwama malu", "Suwama se malu"], correct: 2 },
-                { q: "Кокос", options: ["nalia", "tōko", "tini"], correct: 1 },
-                { q: "Перекус", options: ["tinimahi", "selamahi", "nuakomahi"], correct: 0 }
-            ]
-        },
-        {
-            id: 5, title: "Действия", icon: "fa-running",
-            levels: [
-                { q: "Я иду (сейчас)", options: ["Ai telake", "Ai tela", "Ai wa tela"], correct: 1 },
-                { q: "Иди! (приказ)", options: ["Tu tela", "Tela tu", "Ao tela"], correct: 0 },
-                { q: "Я хочу есть", options: ["Ai maloa mahike", "Ai mahi maloa", "Ai maloa mahi"], correct: 0 }
-            ]
-        },
-        {
-            id: 6, title: "Времена", icon: "fa-clock",
-            levels: [
-                { q: "Я говорил (прош.)", options: ["Ai wa waloa", "Ai mo waloa", "Ai waloa"], correct: 1 },
-                { q: "Я не иду", options: ["Ai ao tela", "Ai tela ao", "Ao ai tela"], correct: 0 },
-                { q: "Завтра", options: ["nowa", "watawe", "sela"], correct: 1 }
-            ]
-        },
-        {
-            id: 7, title: "Цвета и Качество", icon: "fa-palette",
-            levels: [
-                { q: "Очень красивый", options: ["Lina nohawo", "Nohawo lina", "Sō lina"], correct: 1 },
-                { q: "Лучше", options: ["Sō lina", "Lina sō", "Linati"], correct: 0 },
-                { q: "Большой дом", options: ["Maku noha", "Noha maku", "Makuno"], correct: 1 }
-            ]
-        },
-        {
-            id: 8, title: "Числа", icon: "fa-calculator",
-            levels: [
-                { q: "Один", options: ["kawi", "sena", "melo"], correct: 1 },
-                { q: "Десять", options: ["yasa", "sowa", "hani"], correct: 0 },
-                { q: "Два дома", options: ["Makuka kawi", "Kawi makuka", "Kawi maku"], correct: 2 }
-            ]
-        },
-        {
-            id: 9, title: "Конструктор", icon: "fa-cogs",
-            levels: [
-                { q: "Врач (wakasi + no)", options: ["wakasino", "wakasiloma", "wakasikāte"], correct: 0 },
-                { q: "Кафе (mahi + loma)", options: ["mahino", "mahiloma", "mahikāte"], correct: 1 },
-                { q: "Часы (tika + kāte)", options: ["tikano", "tikaloma", "tikakāte"], correct: 2 }
-            ]
-        },
-        {
-            id: 10, title: "Путешествия", icon: "fa-plane",
-            levels: [
-                { q: "Самолет", options: ["lewisuwano", "suwano", "wesalo"], correct: 0 },
-                { q: "Аэропорт", options: ["lewiloma", "suwanoloma", "wesaloloma"], correct: 0 }
-            ]
-        },
-        {
-            id: 11, title: "Эмоции", icon: "fa-face-smile",
-            levels: [
-                { q: "Радость", options: ["huuno", "yehaye", "kīso"], correct: 1 },
-                { q: "Любовь", options: ["maloata", "talomi", "kumoni"], correct: 0 }
-            ]
-        },
-        {
-            id: 12, title: "Мастер", icon: "fa-crown",
-            levels: [
-                { q: "Мудрец", options: ["kōmanono", "seiwono", "inanoa"], correct: 0 },
-                { q: "Гармония мира", options: ["lomamūko", "weloa", "talo"], correct: 0 }
-            ]
-        }
-    ]
+    // ГРАММАТИЧЕСКИЕ ЧАСТИЦЫ
+    particles: {
+        mo: "прошедшее время",
+        wa: "будущее время",
+        ao: "отрицание (не/нет)",
+        tu: "повелительное наклонение",
+        se: "связка (быть/являться)",
+        ti: "принадлежность (родительный падеж)",
+        sō: "сравнительная степень (более)",
+        ka: "суффикс множественного числа",
+        ke: "суффикс инфинитива"
+    }
 };
