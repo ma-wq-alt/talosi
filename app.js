@@ -1,17 +1,142 @@
 /**
- * TALOSI APP — вся логика приложения
+ * TALOSI APP v2.0
+ * - Локальная регистрация/вход
+ * - Исправленный переводчик (пунктуация, ¿ ¡)
+ * - Без Google TTS
+ * - Теория перед уроками
  */
 
 document.addEventListener('DOMContentLoaded', () => {
+    initAuth();
     initTheme();
     initMusicPlayer();
-    initCourse();
     initDictionary();
     initTranslator();
+    // Курс инициализируется только после входа
 });
 
 /* ============================================================
-   1. ТЕМА (ДЕНЬ / НОЧЬ)
+   1. АВТОРИЗАЦИЯ И РЕГИСТРАЦИЯ (LocalStorage)
+   ============================================================ */
+function initAuth() {
+    const authContainer = document.getElementById('auth-container');
+    const appContainer = document.getElementById('app-container');
+    const loginForm = document.getElementById('login-form');
+    const registerForm = document.getElementById('register-form');
+    const toggleAuthBtn = document.getElementById('toggle-auth');
+    
+    // Проверка сессии
+    const currentUser = JSON.parse(localStorage.getItem('talosi_user'));
+    
+    if (currentUser) {
+        showApp(currentUser);
+    } else {
+        showAuth();
+    }
+
+    function showAuth() {
+        authContainer.classList.remove('hidden');
+        appContainer.classList.add('hidden');
+        renderLoginForm();
+    }
+
+    function showApp(user) {
+        authContainer.classList.add('hidden');
+        appContainer.classList.remove('hidden');
+        document.getElementById('user-nickname').textContent = user.nickname;
+        initCourse(user); // Запускаем курс с данными пользователя
+    }
+
+    function renderLoginForm() {
+        loginForm.innerHTML = `
+            <h2>Вход в Talosi</h2>
+            <input type="text" id="login-nick" placeholder="Никнейм" autocomplete="off">
+            <input type="password" id="login-pass" placeholder="Пароль">
+            <button id="btn-login" class="btn-primary">Войти</button>
+            <p class="auth-switch">Нет аккаунта? <span id="to-register">Зарегистрироваться</span></p>
+        `;
+
+        document.getElementById('btn-login').addEventListener('click', handleLogin);
+        document.getElementById('to-register').addEventListener('click', renderRegisterForm);
+    }
+
+    function renderRegisterForm() {
+        loginForm.innerHTML = `
+            <h2>Регистрация</h2>
+            <input type="text" id="reg-nick" placeholder="Придумай никнейм" autocomplete="off">
+            <input type="password" id="reg-pass" placeholder="Придумай пароль">
+            <input type="password" id="reg-pass-confirm" placeholder="Повтори пароль">
+            <button id="btn-register" class="btn-primary">Создать аккаунт</button>
+            <p class="auth-switch">Уже есть аккаунт? <span id="to-login">Войти</span></p>
+        `;
+
+        document.getElementById('btn-register').addEventListener('click', handleRegister);
+        document.getElementById('to-login').addEventListener('click', renderLoginForm);
+    }
+
+    function simpleHash(str) {
+        let hash = 0;
+        for (let i = 0; i < str.length; i++) {
+            const char = str.charCodeAt(i);
+            hash = ((hash << 5) - hash) + char;
+            hash = hash & hash;
+        }
+        return hash.toString(16);
+    }
+
+    function handleRegister() {
+        const nick = document.getElementById('reg-nick').value.trim();
+        const pass = document.getElementById('reg-pass').value;
+        const confirm = document.getElementById('reg-pass-confirm').value;
+
+        if (!nick || !pass) return alert('Заполни все поля!');
+        if (pass !== confirm) return alert('Пароли не совпадают!');
+        if (nick.length < 3) return alert('Ник должен быть минимум 3 символа!');
+
+        const users = JSON.parse(localStorage.getItem('talosi_users_db') || '{}');
+        if (users[nick.toLowerCase()]) return alert('Этот никнейм уже занят!');
+
+        const newUser = {
+            nickname: nick,
+            passwordHash: simpleHash(pass),
+            xp: 0,
+            lives: 5,
+            streak: 0,
+            completedLessons: [],
+            lastPlayDate: null
+        };
+
+        users[nick.toLowerCase()] = newUser;
+        localStorage.setItem('talosi_users_db', JSON.stringify(users));
+        
+        // Автологин после регистрации
+        localStorage.setItem('talosi_user', JSON.stringify(newUser));
+        showApp(newUser);
+    }
+
+    function handleLogin() {
+        const nick = document.getElementById('login-nick').value.trim();
+        const pass = document.getElementById('login-pass').value;
+        const users = JSON.parse(localStorage.getItem('talosi_users_db') || '{}');
+        const user = users[nick.toLowerCase()];
+
+        if (!user || user.passwordHash !== simpleHash(pass)) {
+            return alert('Неверный никнейм или пароль!');
+        }
+
+        localStorage.setItem('talosi_user', JSON.stringify(user));
+        showApp(user);
+    }
+
+    // Глобальный выход (можно повесить на кнопку в профиле)
+    window.logout = () => {
+        localStorage.removeItem('talosi_user');
+        location.reload();
+    };
+}
+
+/* ============================================================
+   2. ТЕМА
    ============================================================ */
 function initTheme() {
     const toggle = document.getElementById('theme-toggle');
@@ -37,7 +162,7 @@ function initTheme() {
 }
 
 /* ============================================================
-   2. МУЗЫКАЛЬНЫЙ ПЛЕЕР + ТЕКСТ ГИМНА
+   3. МУЗЫКАЛЬНЫЙ ПЛЕЕР
    ============================================================ */
 function initMusicPlayer() {
     const audio = new Audio();
@@ -51,11 +176,10 @@ function initMusicPlayer() {
 
     let isPlaying = false;
 
-    // Рендер текста гимна
     if (TALOSI_DATA.anthem && lyricsDisplay) {
         lyricsDisplay.innerHTML = TALOSI_DATA.anthem.lyrics.map(line =>
             `<div class="lyric-line">
-                <span class="talosi">${line.t}</span><br>
+                <span class="talosi">${line.t}</span>
                 <span class="russian">${line.r}</span>
             </div>`
         ).join('');
@@ -70,10 +194,7 @@ function initMusicPlayer() {
     });
 
     playBtn.addEventListener('click', () => {
-        if (!audio.src) {
-            alert("Сначала загрузите MP3-файл (кнопка 'Загрузить MP3 из Mureka').");
-            return;
-        }
+        if (!audio.src) return alert("Сначала загрузите MP3-файл");
         if (isPlaying) {
             audio.pause();
             icon.classList.replace('fa-pause', 'fa-play');
@@ -85,16 +206,11 @@ function initMusicPlayer() {
     });
 
     audio.addEventListener('timeupdate', () => {
-        if (audio.duration) {
-            seekSlider.value = (audio.currentTime / audio.duration) * 100;
-        }
+        if (audio.duration) seekSlider.value = (audio.currentTime / audio.duration) * 100;
         currTimeEl.textContent = formatTime(audio.currentTime);
     });
 
-    audio.addEventListener('loadedmetadata', () => {
-        durTimeEl.textContent = formatTime(audio.duration);
-    });
-
+    audio.addEventListener('loadedmetadata', () => durTimeEl.textContent = formatTime(audio.duration));
     audio.addEventListener('ended', () => {
         isPlaying = false;
         icon.classList.replace('fa-pause', 'fa-play');
@@ -102,9 +218,7 @@ function initMusicPlayer() {
     });
 
     seekSlider.addEventListener('input', () => {
-        if (audio.duration) {
-            audio.currentTime = (seekSlider.value / 100) * audio.duration;
-        }
+        if (audio.duration) audio.currentTime = (seekSlider.value / 100) * audio.duration;
     });
 
     function resetPlayer() {
@@ -124,9 +238,9 @@ function initMusicPlayer() {
 }
 
 /* ============================================================
-   3. КУРС (КАРТА, УРОКИ, XP, ЖИЗНИ, СЕРИЯ)
+   4. КУРС (С УЧЕТОМ ПОЛЬЗОВАТЕЛЯ)
    ============================================================ */
-function initCourse() {
+function initCourse(currentUser) {
     const mapContainer = document.getElementById('course-map');
     const modal = document.getElementById('lesson-modal');
     const closeBtn = document.querySelector('.close-modal');
@@ -138,69 +252,52 @@ function initCourse() {
     const livesEl = document.getElementById('lives-count');
     const streakEl = document.getElementById('streak-count');
 
-    // Состояние прогресса
-    let xp = parseInt(localStorage.getItem('talosi_xp')) || 0;
-    let lives = parseInt(localStorage.getItem('talosi_lives')) || 5;
-    let streak = parseInt(localStorage.getItem('talosi_streak')) || 0;
-    let completedLessons = JSON.parse(localStorage.getItem('talosi_lessons')) || [];
-    let lastPlayDate = localStorage.getItem('talosi_last_play') || null;
+    // Работаем с копией данных пользователя
+    let user = {...currentUser};
 
-    // Обновление серии дней
-    const today = new Date().toDateString();
-    if (lastPlayDate) {
-        const yesterday = new Date();
-        yesterday.setDate(yesterday.getDate() - 1);
-        if (lastPlayDate === yesterday.toDateString()) {
-            // продолжаем серию
-        } else if (lastPlayDate !== today) {
-            streak = 0;
+    function saveUser() {
+        localStorage.setItem('talosi_user', JSON.stringify(user));
+        // Обновляем общую базу
+        const db = JSON.parse(localStorage.getItem('talosi_users_db') || '{}');
+        if(db[user.nickname.toLowerCase()]) {
+            db[user.nickname.toLowerCase()] = user;
+            localStorage.setItem('talosi_users_db', JSON.stringify(db));
         }
     }
 
     function updateStats() {
-        xpEl.textContent = xp;
-        livesEl.textContent = lives;
-        streakEl.textContent = streak;
-        localStorage.setItem('talosi_xp', xp);
-        localStorage.setItem('talosi_lives', lives);
-        localStorage.setItem('talosi_streak', streak);
+        xpEl.textContent = user.xp;
+        livesEl.textContent = user.lives;
+        streakEl.textContent = user.streak;
+        saveUser();
     }
     updateStats();
 
-    // Рендер карты модулей
     const allModules = [...COURSE_DATA, INFINITE_PRACTICE];
     allModules.forEach((mod, index) => {
         const node = document.createElement('div');
-        const isLocked = index > 0 && index < COURSE_DATA.length && !isLessonCompleted(`${COURSE_DATA[index - 1].id}.final`);
+        const isLocked = index > 0 && index < COURSE_DATA.length && !isModuleCompleted(COURSE_DATA[index - 1].id);
         const isCompleted = mod.id === "infinite" ? false : isModuleCompleted(mod.id);
 
-        node.className = `module-node glass ${isLocked ? 'locked' : ''} ${isCompleted ? 'completed' : ''}`;
+        node.className = `module-node ${isLocked ? 'locked' : ''} ${isCompleted ? 'completed' : ''}`;
         node.innerHTML = `<i class="fa-solid ${mod.icon}"></i><div class="module-label">${mod.title}</div>`;
 
-        if (!isLocked) {
-            node.addEventListener('click', () => startModule(mod));
-        }
-
+        if (!isLocked) node.addEventListener('click', () => startModule(mod));
         mapContainer.appendChild(node);
     });
-
-    function isLessonCompleted(lessonId) {
-        return completedLessons.includes(lessonId);
-    }
 
     function isModuleCompleted(moduleId) {
         const mod = COURSE_DATA.find(m => m.id === moduleId);
         if (!mod) return false;
-        return mod.lessons.every(l => isLessonCompleted(l.id));
+        return mod.lessons.every(l => user.completedLessons.includes(l.id));
     }
 
-    // Состояние текущего урока
     let currentModule = null;
     let currentLesson = null;
     let currentQuestionIndex = 0;
     let questionsQueue = [];
     let selectedOption = null;
-    let userTilesOrder = [];
+    let showingTheory = false;
 
     function startModule(mod) {
         if (mod.id === "infinite") {
@@ -208,12 +305,35 @@ function initCourse() {
             return;
         }
         currentModule = mod;
-        // Находим первый незавершённый урок
-        currentLesson = mod.lessons.find(l => !isLessonCompleted(l.id)) || mod.lessons[0];
+        currentLesson = mod.lessons.find(l => !user.completedLessons.includes(l.id)) || mod.lessons[0];
         questionsQueue = [...currentLesson.questions];
         currentQuestionIndex = 0;
+        showingTheory = true;
         modal.classList.remove('hidden');
-        renderQuestion();
+        renderTheory();
+    }
+
+    function renderTheory() {
+        document.querySelector('#lesson-progress-bar .fill').style.width = `0%`;
+        document.getElementById('lesson-title').textContent = `${currentModule.title} — ${currentLesson.title}`;
+
+        questionContainer.innerHTML = `
+            <div class="theory-box">
+                <h4>📚 Теория перед уроком:</h4>
+                <p>${currentModule.theory}</p>
+                <div class="theory-example">
+                    <h5>Примеры:</h5>
+                    <ul>
+                        <li><strong>Tawelo</strong> = Привет / Мир</li>
+                        <li><strong>Ai se kanoa</strong> = Я друг</li>
+                        <li><strong>Eo se lina kanoa</strong> = Ты хороший человек</li>
+                    </ul>
+                </div>
+            </div>
+        `;
+        checkBtn.classList.add('hidden');
+        nextBtn.classList.remove('hidden');
+        nextBtn.textContent = 'Начать урок →';
     }
 
     function renderQuestion() {
@@ -225,19 +345,15 @@ function initCourse() {
         const q = questionsQueue[currentQuestionIndex];
         const progress = (currentQuestionIndex / questionsQueue.length) * 100;
         document.querySelector('#lesson-progress-bar .fill').style.width = `${progress}%`;
-        document.getElementById('lesson-title').textContent =
+        document.getElementById('lesson-title').textContent = 
             `${currentModule.title} — ${currentLesson.title} (${currentQuestionIndex + 1}/${questionsQueue.length})`;
 
         selectedOption = null;
-        userTilesOrder = [];
-
         let html = '';
 
         if (q.type === 'choice') {
             html = `<h4>${q.question}</h4><div class="lesson-options">`;
-            q.options.forEach((opt, idx) => {
-                html += `<button class="option-btn" data-idx="${idx}">${opt}</button>`;
-            });
+            q.options.forEach((opt, idx) => html += `<button class="option-btn" data-idx="${idx}">${opt}</button>`);
             html += `</div>`;
         } else if (q.type === 'dialogue') {
             html = `
@@ -248,9 +364,7 @@ function initCourse() {
                 </div>
                 <h4>${q.question}</h4>
                 <div class="lesson-options">`;
-            q.options.forEach((opt, idx) => {
-                html += `<button class="option-btn" data-idx="${idx}">${opt}</button>`;
-            });
+            q.options.forEach((opt, idx) => html += `<button class="option-btn" data-idx="${idx}">${opt}</button>`);
             html += `</div>`;
         } else if (q.type === 'tiles') {
             html = `<h4>${q.question}</h4>
@@ -264,8 +378,8 @@ function initCourse() {
         questionContainer.innerHTML = html;
         checkBtn.classList.remove('hidden');
         nextBtn.classList.add('hidden');
+        nextBtn.textContent = 'Далее →';
 
-        // Обработчики для choice/dialogue
         if (q.type === 'choice' || q.type === 'dialogue') {
             document.querySelectorAll('.option-btn').forEach(btn => {
                 btn.addEventListener('click', (e) => {
@@ -273,36 +387,6 @@ function initCourse() {
                     e.target.classList.add('selected');
                     selectedOption = parseInt(e.target.dataset.idx);
                 });
-            });
-        }
-        // Обработчики для tiles
-        else if (q.type === 'tiles') {
-            const pool = document.getElementById('tiles-pool');
-            const answer = document.getElementById('tiles-answer');
-            const shuffled = [...q.tiles].sort(() => Math.random() - 0.5);
-            shuffled.forEach((tile, idx) => {
-                const btn = document.createElement('button');
-                btn.className = 'tile';
-                btn.textContent = tile;
-                btn.dataset.idx = idx;
-                btn.addEventListener('click', () => {
-                    if (btn.parentElement === pool) {
-                        answer.appendChild(btn);
-                        userTilesOrder.push(tile);
-                    } else {
-                        pool.appendChild(btn);
-                        userTilesOrder = userTilesOrder.filter(t => t !== tile);
-                    }
-                });
-                pool.appendChild(btn);
-            });
-        }
-        // Обработчики для input
-        else if (q.type === 'input') {
-            const input = document.getElementById('input-answer');
-            input.focus();
-            input.addEventListener('keypress', (e) => {
-                if (e.key === 'Enter') checkBtn.click();
             });
         }
     }
@@ -317,53 +401,41 @@ function initCourse() {
             const btns = document.querySelectorAll('.option-btn');
             btns[selectedOption].classList.add(isCorrect ? 'correct' : 'wrong');
             if (!isCorrect) btns[q.correct].classList.add('correct');
-        } else if (q.type === 'tiles') {
-            const userAnswer = userTilesOrder.join(' ');
-            isCorrect = userAnswer === q.correct;
-            const answerDiv = document.getElementById('tiles-answer');
-            answerDiv.classList.add(isCorrect ? 'correct-answer' : 'wrong-answer');
         } else if (q.type === 'input') {
             const input = document.getElementById('input-answer');
-            const userAnswer = input.value.trim();
-            const allCorrect = [q.correct, ...(q.alternatives || [])].map(s => s.toLowerCase().replace(/[.!]/g, '').trim());
-            isCorrect = allCorrect.includes(userAnswer.toLowerCase().replace(/[.!]/g, '').trim());
-            input.classList.add(isCorrect ? 'correct-answer' : 'wrong-answer');
-            if (!isCorrect) {
-                const hint = document.createElement('div');
-                hint.className = 'correct-hint';
-                hint.textContent = `Правильный ответ: ${q.correct}`;
-                input.parentElement.appendChild(hint);
-            }
+            const userAnswer = input.value.trim().toLowerCase();
+            const allCorrect = [q.correct, ...(q.alternatives || [])].map(s => s.toLowerCase());
+            isCorrect = allCorrect.includes(userAnswer);
+            input.style.borderColor = isCorrect ? '#2ecc71' : '#e74c3c';
         }
 
-        if (isCorrect) {
-            xp += 10;
-        } else {
-            lives = Math.max(0, lives - 1);
-        }
+        if (isCorrect) user.xp += 10;
+        else user.lives = Math.max(0, user.lives - 1);
+        
         updateStats();
-
         checkBtn.classList.add('hidden');
         nextBtn.classList.remove('hidden');
     });
 
     nextBtn.addEventListener('click', () => {
-        currentQuestionIndex++;
-        renderQuestion();
+        if (showingTheory) {
+            showingTheory = false;
+            renderQuestion();
+        } else {
+            currentQuestionIndex++;
+            renderQuestion();
+        }
     });
 
     function finishLesson() {
         const lessonId = currentLesson.id;
-        if (!completedLessons.includes(lessonId)) {
-            completedLessons.push(lessonId);
-            localStorage.setItem('talosi_lessons', JSON.stringify(completedLessons));
-
-            // Обновляем серию
+        if (!user.completedLessons.includes(lessonId)) {
+            user.completedLessons.push(lessonId);
+            
             const today = new Date().toDateString();
-            if (lastPlayDate !== today) {
-                streak++;
-                lastPlayDate = today;
-                localStorage.setItem('talosi_last_play', lastPlayDate);
+            if (user.lastPlayDate !== today) {
+                user.streak++;
+                user.lastPlayDate = today;
             }
             updateStats();
         }
@@ -373,12 +445,12 @@ function initCourse() {
 
     closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
 
-    /* --- БЕСКОНЕЧНАЯ ПРАКТИКА --- */
     function startInfinitePractice() {
         currentModule = INFINITE_PRACTICE;
         currentLesson = { id: "inf.1", title: "Случайные слова" };
         questionsQueue = generateRandomQuestions(10);
         currentQuestionIndex = 0;
+        showingTheory = false;
         modal.classList.remove('hidden');
         renderQuestion();
     }
@@ -394,32 +466,18 @@ function initCourse() {
                 const wrongOptions = [];
                 while (wrongOptions.length < 3) {
                     const rnd = words[Math.floor(Math.random() * words.length)];
-                    if (rnd.talosi !== word.talosi && !wrongOptions.includes(rnd.talosi)) {
-                        wrongOptions.push(rnd.talosi);
-                    }
+                    if (rnd.talosi !== word.talosi && !wrongOptions.includes(rnd.talosi)) wrongOptions.push(rnd.talosi);
                 }
                 const options = [word.talosi, ...wrongOptions].sort(() => Math.random() - 0.5);
-                questions.push({
-                    type: 'choice',
-                    question: `Как будет "${word.ru}" на Talosi?`,
-                    options: options,
-                    correct: options.indexOf(word.talosi)
-                });
+                questions.push({ type: 'choice', question: `Как будет "${word.ru}" на Talosi?`, options, correct: options.indexOf(word.talosi) });
             } else {
                 const wrongOptions = [];
                 while (wrongOptions.length < 3) {
                     const rnd = words[Math.floor(Math.random() * words.length)];
-                    if (rnd.ru !== word.ru && !wrongOptions.includes(rnd.ru)) {
-                        wrongOptions.push(rnd.ru);
-                    }
+                    if (rnd.ru !== word.ru && !wrongOptions.includes(rnd.ru)) wrongOptions.push(rnd.ru);
                 }
                 const options = [word.ru, ...wrongOptions].sort(() => Math.random() - 0.5);
-                questions.push({
-                    type: 'choice',
-                    question: `Что означает "${word.talosi}"?`,
-                    options: options,
-                    correct: options.indexOf(word.ru)
-                });
+                questions.push({ type: 'choice', question: `Что означает "${word.talosi}"?`, options, correct: options.indexOf(word.ru) });
             }
         }
         return questions;
@@ -427,7 +485,7 @@ function initCourse() {
 }
 
 /* ============================================================
-   4. СЛОВАРЬ (ПОИСК + УДАРЕНИЯ + ОЗВУЧКА)
+   5. СЛОВАРЬ
    ============================================================ */
 function initDictionary() {
     const searchInput = document.getElementById('dict-search');
@@ -442,33 +500,26 @@ function initDictionary() {
     function renderWords(filter = "") {
         resultsContainer.innerHTML = "";
         const normalizedFilter = normalizeForSearch(filter);
-
         const filtered = TALOSI_DATA.words.filter(w =>
             normalizeForSearch(w.talosi).includes(normalizedFilter) ||
             w.ru.toLowerCase().includes(filter.toLowerCase())
         );
 
         if (filtered.length === 0) {
-            resultsContainer.innerHTML = '<p style="text-align:center;opacity:0.6;grid-column:1/-1;">Ничего не найдено</p>';
+            resultsContainer.innerHTML = '<p style="text-align:center;opacity:0.6;grid-column:1/-1;color:#fff;">Ничего не найдено</p>';
             return;
         }
 
         filtered.forEach(word => {
             const card = document.createElement('div');
-            card.className = "word-card glass";
-            const stressed = highlightStress(word.talosi);
+            card.className = "word-card";
             card.innerHTML = `
                 <div class="card-header">
-                    <span class="t-word">${stressed}</span>
+                    <span class="t-word">${word.talosi}</span>
                     <span class="card-meta">${word.type}</span>
                 </div>
                 <div class="r-word">${word.ru}</div>
-                <button class="speak-btn" title="Озвучить"><i class="fa-solid fa-volume-high"></i></button>
             `;
-            card.querySelector('.speak-btn').addEventListener('click', (e) => {
-                e.stopPropagation();
-                speak(word.talosi);
-            });
             resultsContainer.appendChild(card);
         });
     }
@@ -477,97 +528,18 @@ function initDictionary() {
     renderWords();
 }
 
-/* --- Подсветка ударного слога --- */
-function highlightStress(word) {
-    const syllables = splitIntoSyllables(word);
-    if (syllables.length === 0) return word;
-
-    let stressIdx = 0; // по умолчанию 1-й слог
-    // Ищем долгую гласную
-    const longVowels = ['ā', 'ē', 'ī', 'ō', 'ū'];
-    for (let i = 0; i < word.length; i++) {
-        if (longVowels.includes(word[i])) {
-            // Определяем, в каком слоге эта гласная
-            let pos = 0;
-            for (let s = 0; s < syllables.length; s++) {
-                pos += syllables[s].length;
-                if (i < pos) {
-                    stressIdx = s;
-                    break;
-                }
-            }
-            break;
-        }
-    }
-
-    return syllables.map((syl, idx) => {
-        if (idx === stressIdx) {
-            return `<span class="stress-mark">${syl}</span>`;
-        }
-        return syl;
-    }).join('');
-}
-
-function splitIntoSyllables(word) {
-    const vowels = ['a', 'e', 'i', 'o', 'u', 'ā', 'ē', 'ī', 'ō', 'ū'];
-    const syllables = [];
-    let current = '';
-    let lastWasVowel = false;
-
-    for (let i = 0; i < word.length; i++) {
-        const ch = word[i];
-        const isVowel = vowels.includes(ch);
-        current += ch;
-
-        if (isVowel) {
-            if (lastWasVowel) {
-                // две гласные подряд — это один слог с долгой гласной
-                continue;
-            }
-            // после гласной может идти одна согласная — она относится к этому слогу (закон открытого слога)
-            if (i + 1 < word.length && !vowels.includes(word[i + 1])) {
-                if (i + 2 < word.length && !vowels.includes(word[i + 2])) {
-                    // две согласные после — первая к текущему слогу, вторая к следующему
-                    current += word[i + 1];
-                    i++;
-                }
-            }
-            syllables.push(current);
-            current = '';
-            lastWasVowel = true;
-        } else {
-            lastWasVowel = false;
-        }
-    }
-    if (current) syllables.push(current);
-    return syllables;
-}
-
-/* --- Озвучка --- */
-function speak(text) {
-    if (!('speechSynthesis' in window)) return;
-    speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'en-US';
-    utterance.rate = 0.75;
-    utterance.pitch = 1.1;
-    speechSynthesis.speak(utterance);
-}
-window.speak = speak;
-
 /* ============================================================
-   5. ПЕРЕВОДЧИК (ДВУСТОРОННИЙ + АДАПТАЦИЯ ЗАИМСТВОВАНИЙ)
+   6. ПЕРЕВОДЧИК (ИСПРАВЛЕННЫЙ)
    ============================================================ */
 function initTranslator() {
     const source = document.getElementById('source-text');
     const target = document.getElementById('target-text');
     const grammarNote = document.getElementById('grammar-breakdown');
     const clearBtn = document.getElementById('clear-text');
-    const speakBtn = document.getElementById('speak-source');
 
-    // Индекс для быстрого поиска
     const ruIndex = new Map();
     const talosiIndex = new Map();
+    
     TALOSI_DATA.words.forEach(w => {
         const ruKey = w.ru.toLowerCase().split(',')[0].trim();
         if (!ruIndex.has(ruKey)) ruIndex.set(ruKey, []);
@@ -583,11 +555,7 @@ function initTranslator() {
             return;
         }
         const isRussian = /[а-яА-ЯёЁ]/.test(text);
-        if (isRussian) {
-            translateRuToTalosi(text);
-        } else {
-            translateTalosiToRu(text);
-        }
+        translateText(text, isRussian);
     });
 
     clearBtn.addEventListener('click', () => {
@@ -596,91 +564,98 @@ function initTranslator() {
         grammarNote.textContent = "";
     });
 
-    speakBtn.addEventListener('click', () => {
-        if (target.textContent) speak(target.textContent);
-    });
+    function translateText(originalText, isRussian) {
+        // Сохраняем структуру предложений и знаков препинания
+        // Разбиваем текст на токены: слова, знаки препинания, пробелы
+        const tokens = originalText.match(/[\wāēīōū]+|[^\w\s]|[ \n]+/g) || [];
+        
+        let resultTokens = [];
+        let notes = [];
 
-    function translateRuToTalosi(text) {
-        const rawWords = text.toLowerCase()
-            .replace(/[.,!?;:]/g, '')
-            .split(/\s+/)
-            .filter(w => w);
-
-        const result = [];
-        const notes = [];
-
-        rawWords.forEach(word => {
-            // 1. Прямой поиск
-            let found = null;
-            for (const [key, list] of ruIndex.entries()) {
-                if (key === word || key.startsWith(word + ' ') || key.includes(word)) {
-                    found = list[0];
-                    break;
-                }
+        tokens.forEach(token => {
+            // Если это пробел или перенос строки - оставляем как есть
+            if (/^[ \n]+$/.test(token)) {
+                resultTokens.push(token);
+                return;
             }
 
-            // 2. Адаптация заимствования
-            if (!found) {
-                const adapted = adaptWord(word);
-                result.push(adapted);
-                notes.push(`«${word}» → ${adapted}`);
-            } else {
-                let outWord = found.talosi;
-                // Грубая эвристика множественного числа
-                if (/(ы|и|а|я)$/.test(word) && !['ai', 'eo', 'sewa', 'aika'].includes(outWord)) {
-                    if (!outWord.endsWith('ka') && !outWord.endsWith('ke')) {
-                        outWord += 'ka';
+            // Если это знак препинания
+            if (/^[^\w\sāēīōū]+$/.test(token)) {
+                // Обработка испанских знаков вопросов/восклицаний
+                if (token === '?' && isRussian) {
+                    resultTokens.push('¿');
+                } else if (token === '!' && isRussian) {
+                    // Проверяем, было ли начало предложения восклицательным
+                    // Для простоты пока ставим ¡ если видим ! в русском тексте
+                    resultTokens.push('¡'); 
+                } else if (token === '¿' && !isRussian) {
+                    resultTokens.push('?');
+                } else if (token === '¡' && !isRussian) {
+                    resultTokens.push('!');
+                } else {
+                    resultTokens.push(token);
+                }
+                return;
+            }
+
+            // Это слово
+            const cleanWord = token.toLowerCase();
+            
+            if (isRussian) {
+                // РУССКИЙ -> TALOSI
+                let found = null;
+                for (const [key, list] of ruIndex.entries()) {
+                    if (key === cleanWord || key.startsWith(cleanWord + ' ') || key.includes(cleanWord)) {
+                        found = list[0];
+                        break;
                     }
                 }
-                result.push(outWord);
-            }
-        });
 
-        target.textContent = result.join(' ');
-        grammarNote.textContent = notes.length ? notes.join(' • ') : 'Дословный перевод';
-    }
-
-    function translateTalosiToRu(text) {
-        const words = text.toLowerCase()
-            .replace(/[.,!?;:¿]/g, '')
-            .split(/\s+/)
-            .filter(w => w);
-
-        const result = [];
-        const notes = [];
-
-        words.forEach(w => {
-            let base = w;
-            let suffixInfo = '';
-
-            if (w.endsWith('ka')) {
-                base = w.slice(0, -2);
-                suffixInfo = ' (мн.ч.)';
-            } else if (w.endsWith('ke')) {
-                base = w.slice(0, -2);
-                suffixInfo = ' (инф.)';
-            }
-
-            const found = talosiIndex.get(base);
-            if (found) {
-                const mainTranslation = found.ru.split(',')[0].trim();
-                result.push(mainTranslation + suffixInfo);
+                if (!found) {
+                    const adapted = adaptWord(cleanWord);
+                    resultTokens.push(adapted);
+                    notes.push(`«${cleanWord}» → ${adapted}`);
+                } else {
+                    let outWord = found.talosi;
+                    // Эвристика множественного числа
+                    if (/(ы|и|а|я)$/.test(cleanWord) && !['ai', 'eo', 'sewa', 'aika'].includes(outWord)) {
+                        if (!outWord.endsWith('ka') && !outWord.endsWith('ke')) outWord += 'ka';
+                    }
+                    resultTokens.push(outWord);
+                }
             } else {
-                result.push(`[${w}]`);
-                notes.push(`«${w}» — неизвестное слово`);
+                // TALOSI -> РУССКИЙ
+                let base = cleanWord;
+                let suffixInfo = '';
+
+                if (cleanWord.endsWith('ka')) {
+                    base = cleanWord.slice(0, -2);
+                    suffixInfo = ' (мн.ч.)';
+                } else if (cleanWord.endsWith('ke')) {
+                    base = cleanWord.slice(0, -2);
+                    suffixInfo = ' (инф.)';
+                }
+
+                const found = talosiIndex.get(base);
+                if (found) {
+                    const mainTranslation = found.ru.split(',')[0].trim();
+                    resultTokens.push(mainTranslation + suffixInfo);
+                } else {
+                    resultTokens.push(`[${cleanWord}]`);
+                    notes.push(`«${cleanWord}» — неизвестное слово`);
+                }
             }
         });
 
-        target.textContent = result.join(' ');
-        grammarNote.textContent = notes.length ? notes.join(' • ') : 'Дословный перевод';
+        target.textContent = resultTokens.join('');
+        grammarNote.textContent = notes.length ? notes.join(' • ') : 'Перевод выполнен';
     }
 
-    /* --- Адаптация заимствований по правилам Talosi --- */
+    /* Адаптация заимствований */
     function adaptWord(ruWord) {
         let res = '';
-        for (const char of ruWord.toLowerCase()) {
+        for (const char of ruWord) {
             let c = char;
-            // Согласные
             if ('бпвф'.includes(c)) c = 'w';
             else if ('гкхцч'.includes(c)) c = 'k';
             else if ('дт'.includes(c)) c = 't';
@@ -688,34 +663,26 @@ function initTranslator() {
             else if ('рл'.includes(c)) c = 'l';
             else if ('мн'.includes(c)) c = c;
             else if ('й'.includes(c)) c = 'y';
-            else if ('х'.includes(c)) c = 'h';
-            // Гласные
             else if ('а'.includes(c)) c = 'a';
             else if ('еэ'.includes(c)) c = 'e';
             else if ('и'.includes(c)) c = 'i';
             else if ('о'.includes(c)) c = 'o';
-            else if ('у'.includes(c)) c = 'u';
-            else if ('ю'.includes(c)) c = 'u';
+            else if ('ую'.includes(c)) c = 'u';
             else if ('я'.includes(c)) c = 'a';
             else if ('ы'.includes(c)) c = 'i';
-            else c = ''; // остальные символы пропускаем
+            else c = '';
             res += c;
         }
 
-        // Разбивка закрытых слогов: после согласной должна идти гласная
         let fixed = '';
         const vowels = 'aeiou';
         for (let i = 0; i < res.length; i++) {
             fixed += res[i];
-            // Если текущий символ — согласная, а следующий — тоже согласная или конец слова
             if (!vowels.includes(res[i]) && (i + 1 >= res.length || !vowels.includes(res[i + 1]))) {
-                fixed += 'a'; // вставляем гласную
+                fixed += 'a';
             }
         }
-
-        // Убираем удвоения согласных (запрещены)
         fixed = fixed.replace(/([^aeiou])\1/g, '$1');
-
         return fixed;
     }
 }
