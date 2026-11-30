@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Talosi — Язык Тропического Рая</title>
+    
+    <!-- Подключение шрифтов для атмосферы -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800&family=Poppins:wght@300;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Иконки -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- Навигация -->
+    <nav class="navbar glass">
+        <div class="logo">
+            <i class="fa-solid fa-sun"></i> Talosi
+        </div>
+        <ul class="nav-links">
+            <li><a href="#hero">Главная</a></li>
+            <li><a href="#course">Курс</a></li>
+            <li><a href="#translator">Переводчик</a></li>
+            <li><a href="#dictionary">Словарь</a></li>
+        </ul>
+        <button id="theme-toggle" class="btn-icon" aria-label="Переключить тему">
+            <i class="fa-solid fa-moon"></i>
+        </button>
+    </nav>
+
+    <!-- Hero Блок с Плеером -->
+    <header id="hero" class="hero-section">
+        <div class="hero-bg-waves">
+            <svg viewBox="0 0 1440 300" preserveAspectRatio="none">
+                <path d="M0,100 C300,200 600,0 900,100 C1200,200 1440,50 1440,100 L1440,300 L0,300 Z" fill="rgba(255,255,255,0.2)"></path>
+                <path d="M0,150 C350,250 550,50 950,150 C1350,250 1440,100 1440,150 L1440,300 L0,300 Z" fill="rgba(255,255,255,0.1)"></path>
+            </svg>
+        </div>
+        
+        <div class="container hero-content">
+            <h1 class="fade-in">Добро пожаловать в <span class="highlight">Talosi</span></h1>
+            <p class="subtitle fade-in-delay">Язык гармонии, океана и солнца. Изучайте, говорите, чувствуйте.</p>
+            
+            <!-- Музыкальный плеер Гимна -->
+            <div class="music-player glass fade-in-delay-2">
+                <div class="player-info">
+                    <div class="album-art"><i class="fa-solid fa-music"></i></div>
+                    <div class="track-details">
+                        <h3>Sena Tayu (Гимн)</h3>
+                        <p>Официальный трек Talosi</p>
+                    </div>
+                </div>
+                
+                <div class="player-controls">
+                    <button id="play-btn" class="btn-play"><i class="fa-solid fa-play"></i></button>
+                    <input type="range" id="seek-slider" min="0" max="100" value="0">
+                    <span id="current-time">0:00</span> / <span id="duration">0:00</span>
+                </div>
+
+                <div class="upload-area">
+                    <label for="audio-upload" class="btn-upload">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> Загрузить MP3 из Mureka
+                    </label>
+                    <input type="file" id="audio-upload" accept="audio/*" hidden>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Секция Курса (Duolingo Style) -->
+    <section id="course" class="section-container">
+        <h2 class="section-title">Путь Островитянина</h2>
+        <div class="course-stats glass">
+            <div class="stat-item"><i class="fa-solid fa-fire"></i> Серия: <span id="streak-count">0</span></div>
+            <div class="stat-item"><i class="fa-solid fa-star"></i> XP: <span id="xp-count">0</span></div>
+            <div class="stat-item"><i class="fa-solid fa-heart"></i> Жизни: <span id="lives-count">5</span></div>
+        </div>
+
+        <div class="course-map" id="course-map">
+            <!-- Модули генерируются через JS -->
+        </div>
+    </section>
+
+    <!-- Модальное окно урока -->
+    <div id="lesson-modal" class="modal hidden">
+        <div class="modal-content glass">
+            <span class="close-modal">&times;</span>
+            <h3 id="lesson-title">Урок</h3>
+            <div id="lesson-progress-bar"><div class="fill"></div></div>
+            
+            <div id="question-container">
+                <!-- Контент вопроса -->
+            </div>
+            
+            <div class="lesson-footer">
+                <button id="check-answer-btn" class="btn-primary">Проверить</button>
+                <button id="next-question-btn" class="btn-secondary hidden">Далее</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Секция Переводчика -->
+    <section id="translator" class="section-container bg-alt">
+        <h2 class="section-title">Мудрый Переводчик</h2>
+        <div class="translator-wrapper glass">
+            <div class="trans-box">
+                <textarea id="source-text" placeholder="Введите текст на русском или Talosi..."></textarea>
+                <div class="trans-tools">
+                    <button id="speak-source" title="Озвучить"><i class="fa-solid fa-volume-high"></i></button>
+                    <button id="clear-text" title="Очистить"><i class="fa-solid fa-trash"></i></button>
+                </div>
+            </div>
+            <div class="trans-arrow"><i class="fa-solid fa-arrow-right-arrow-left"></i></div>
+            <div class="trans-box output">
+                <div id="target-text" class="output-area"></div>
+                <div id="grammar-breakdown" class="grammar-note"></div>
+            </div>
+        </div>
+        <p class="hint-text">Поддерживает адаптацию заимствований и грамматический разбор.</p>
+    </section>
+
+    <!-- Секция Словаря -->
+    <section id="dictionary" class="section-container">
+        <h2 class="section-title">Живой Словарь</h2>
+        <div class="search-bar glass">
+            <i class="fa-solid fa-search"></i>
+            <input type="text" id="dict-search" placeholder="Поиск слова (рус/талоси)...">
+        </div>
+        
+        <div class="dict-grid" id="dict-results">
+            <!-- Карточки слов генерируются JS -->
+        </div>
+    </section>
+
+    <footer class="glass">
+        <p>&copy; 2026 Talosi Language Project. Создано с любовью к океану.</p>
+    </footer>
+
+    <!-- Логика -->
+    <script src="dictionary.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
