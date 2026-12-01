@@ -1,12 +1,14 @@
 /**
- * TALOSI APP v6.0
- * - Убраны жизни и серии (только XP)
- * - Исправленный переводчик (лемматизация, чистая латиница, грамматика)
- * - Музыка anthem.mp3 из репозитория
+ * TALOSI APP v6.0 — ПОЛНЫЙ ФАЙЛ
+ * - Авторизация (localStorage)
+ * - Только XP (без жизней и серий)
+ * - Музыка anthem.mp3 из репозитория (кнопка загрузки скрыта)
  * - Без location.reload()
  * - Динамические примеры в теории
  * - Автогенерация доп. вопросов
- * - SPA-навигация, авторизация, словарь с категориями
+ * - Переводчик: лемматизация, чистая латиница, грамматика
+ * - SPA-навигация
+ * - Словарь с категориями и пагинацией
  */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -182,7 +184,7 @@ function initNavigation() {
 }
 
 /* ============================================================
-   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР
+   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР (anthem.mp3 из репозитория)
    ============================================================ */
 function initMusicPlayer() {
     const audio = new Audio();
@@ -196,7 +198,7 @@ function initMusicPlayer() {
     const uploadArea = document.querySelector('.upload-area');
 
     let isPlaying = false;
-    let customAudioLoaded = false;
+    let audioReady = false;
 
     if (TALOSI_DATA.anthem && lyricsDisplay) {
         lyricsDisplay.innerHTML = TALOSI_DATA.anthem.lyrics.map(line =>
@@ -207,39 +209,48 @@ function initMusicPlayer() {
         ).join('');
     }
 
+    // Скрываем кнопку загрузки
+    if (uploadArea) uploadArea.classList.add('hidden');
+
+    // Загружаем anthem.mp3 из репозитория
     audio.src = 'anthem.mp3';
+    audio.preload = 'auto';
+
     audio.addEventListener('canplaythrough', () => {
-        if (uploadArea) uploadArea.classList.add('hidden');
-        console.log('✅ Гимн загружен из репозитория');
-    }, { once: true });
-    audio.addEventListener('error', () => {
-        console.log('⚠️ anthem.mp3 не найден, показываем кнопку загрузки');
-        if (uploadArea) uploadArea.classList.remove('hidden');
+        audioReady = true;
+        console.log('✅ Гимн готов к воспроизведению');
     }, { once: true });
 
-    fileInput.addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (file) {
-            audio.src = URL.createObjectURL(file);
-            customAudioLoaded = true;
-            if (uploadArea) uploadArea.classList.add('hidden');
-            resetPlayer();
-        }
-    });
+    audio.addEventListener('error', (e) => {
+        console.error('❌ Ошибка загрузки anthem.mp3:', e);
+        console.error('Проверь что файл anthem.mp3 лежит в корне репозитория рядом с index.html');
+    }, { once: true });
 
-    playBtn.addEventListener('click', () => {
-        if (!audio.src && !customAudioLoaded) {
-            return alert("Файл anthem.mp3 не найден. Загрузите свой MP3.");
+    playBtn.addEventListener('click', async () => {
+        if (!audioReady) {
+            try {
+                audio.load();
+                await audio.play();
+                audioReady = true;
+                isPlaying = true;
+                icon.classList.replace('fa-play', 'fa-pause');
+                return;
+            } catch (err) {
+                console.error('Не удалось загрузить anthem.mp3. Проверь что файл лежит в корне репозитория.');
+                return;
+            }
         }
+
         if (isPlaying) {
             audio.pause();
             icon.classList.replace('fa-pause', 'fa-play');
         } else {
-            audio.play().catch(err => {
+            try {
+                await audio.play();
+                icon.classList.replace('fa-play', 'fa-pause');
+            } catch (err) {
                 console.error('Ошибка воспроизведения:', err);
-                alert('Не удалось воспроизвести. Попробуйте загрузить файл вручную.');
-            });
-            icon.classList.replace('fa-play', 'fa-pause');
+            }
         }
         isPlaying = !isPlaying;
     });
@@ -261,6 +272,15 @@ function initMusicPlayer() {
         if (audio.duration) audio.currentTime = (seekSlider.value / 100) * audio.duration;
     });
 
+    fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            audio.src = URL.createObjectURL(file);
+            audioReady = true;
+            resetPlayer();
+        }
+    });
+
     function resetPlayer() {
         isPlaying = false;
         icon.classList.replace('fa-pause', 'fa-play');
@@ -278,7 +298,7 @@ function initMusicPlayer() {
 }
 
 /* ============================================================
-   5. КУРС (только XP, без жизней и серий)
+   5. КУРС (только XP)
    ============================================================ */
 function initCourse(currentUser) {
     const mapContainer = document.getElementById('course-map');
@@ -929,7 +949,7 @@ function initDictionary() {
 }
 
 /* ============================================================
-   7. ПЕРЕВОДЧИК (ПОЛНОСТЬЮ ПЕРЕПИСАН)
+   7. ПЕРЕВОДЧИК
    ============================================================ */
 function initTranslator() {
     const source = document.getElementById('source-text');
