@@ -1,13 +1,12 @@
 /**
- * TALOSI APP v3.0
- * - Авторизация через localStorage
- * - Исправленные знаки ¿ ¡
- * - Tiles с реальной логикой перемещения
- * - Повтор ошибок
- * - Экран завершения урока
- * - Словарь с категориями и пагинацией
- * - SPA-навигация между разделами
- * - Компактный плеер
+ * TALOSI APP v4.0
+ * - Музыка anthem.mp3 из репозитория (для всех)
+ * - Без location.reload() — не выкидывает
+ * - Динамические примеры в теории по модулям
+ * - Автогенерация доп. вопросов (~12 в уроке)
+ * - Знаки ¿ ¡ правильные
+ * - Tiles с кликом, повтор ошибок, экран завершения
+ * - SPA-навигация, авторизация, словарь с категориями
  */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -186,7 +185,7 @@ function initNavigation() {
 }
 
 /* ============================================================
-   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР (КОМПАКТНЫЙ)
+   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР (anthem.mp3 из репозитория)
    ============================================================ */
 function initMusicPlayer() {
     const audio = new Audio();
@@ -200,6 +199,7 @@ function initMusicPlayer() {
     const uploadArea = document.querySelector('.upload-area');
 
     let isPlaying = false;
+    let customAudioLoaded = false;
 
     if (TALOSI_DATA.anthem && lyricsDisplay) {
         lyricsDisplay.innerHTML = TALOSI_DATA.anthem.lyrics.map(line =>
@@ -210,22 +210,39 @@ function initMusicPlayer() {
         ).join('');
     }
 
+    // Загружаем anthem.mp3 из репозитория — для ВСЕХ пользователей
+    audio.src = 'anthem.mp3';
+    audio.addEventListener('canplaythrough', () => {
+        if (uploadArea) uploadArea.classList.add('hidden');
+        console.log('✅ Гимн загружен из репозитория');
+    }, { once: true });
+    audio.addEventListener('error', () => {
+        console.log('⚠️ anthem.mp3 не найден, показываем кнопку загрузки');
+        if (uploadArea) uploadArea.classList.remove('hidden');
+    }, { once: true });
+
     fileInput.addEventListener('change', (e) => {
         const file = e.target.files[0];
         if (file) {
             audio.src = URL.createObjectURL(file);
+            customAudioLoaded = true;
             if (uploadArea) uploadArea.classList.add('hidden');
             resetPlayer();
         }
     });
 
     playBtn.addEventListener('click', () => {
-        if (!audio.src) return alert("Сначала загрузите MP3-файл");
+        if (!audio.src && !customAudioLoaded) {
+            return alert("Файл anthem.mp3 не найден. Загрузите свой MP3.");
+        }
         if (isPlaying) {
             audio.pause();
             icon.classList.replace('fa-pause', 'fa-play');
         } else {
-            audio.play();
+            audio.play().catch(err => {
+                console.error('Ошибка воспроизведения:', err);
+                alert('Не удалось воспроизвести. Попробуйте загрузить файл вручную.');
+            });
             icon.classList.replace('fa-play', 'fa-pause');
         }
         isPlaying = !isPlaying;
@@ -265,7 +282,7 @@ function initMusicPlayer() {
 }
 
 /* ============================================================
-   5. КУРС
+   5. КУРС (без reload, с динамическими примерами и доп. вопросами)
    ============================================================ */
 function initCourse(currentUser) {
     const mapContainer = document.getElementById('course-map');
@@ -299,18 +316,22 @@ function initCourse(currentUser) {
     updateStats();
 
     const allModules = [...COURSE_DATA, INFINITE_PRACTICE];
-    mapContainer.innerHTML = '';
-    allModules.forEach((mod, index) => {
-        const node = document.createElement('div');
-        const isLocked = index > 0 && index < COURSE_DATA.length && !isModuleCompleted(COURSE_DATA[index - 1].id);
-        const isCompleted = mod.id === "infinite" ? false : isModuleCompleted(mod.id);
 
-        node.className = `module-node ${isLocked ? 'locked' : ''} ${isCompleted ? 'completed' : ''}`;
-        node.innerHTML = `<i class="fa-solid ${mod.icon}"></i><div class="module-label">${mod.title}</div>`;
+    function renderCourseMap() {
+        mapContainer.innerHTML = '';
+        allModules.forEach((mod, index) => {
+            const node = document.createElement('div');
+            const isLocked = index > 0 && index < COURSE_DATA.length && !isModuleCompleted(COURSE_DATA[index - 1].id);
+            const isCompleted = mod.id === "infinite" ? false : isModuleCompleted(mod.id);
 
-        if (!isLocked) node.addEventListener('click', () => startModule(mod));
-        mapContainer.appendChild(node);
-    });
+            node.className = `module-node ${isLocked ? 'locked' : ''} ${isCompleted ? 'completed' : ''}`;
+            node.innerHTML = `<i class="fa-solid ${mod.icon}"></i><div class="module-label">${mod.title}</div>`;
+
+            if (!isLocked) node.addEventListener('click', () => startModule(mod));
+            mapContainer.appendChild(node);
+        });
+    }
+    renderCourseMap();
 
     function isModuleCompleted(moduleId) {
         const mod = COURSE_DATA.find(m => m.id === moduleId);
@@ -335,7 +356,12 @@ function initCourse(currentUser) {
         }
         currentModule = mod;
         currentLesson = mod.lessons.find(l => !user.completedLessons.includes(l.id)) || mod.lessons[0];
-        questionsQueue = [...currentLesson.questions];
+        
+        // Оригинальные вопросы + автогенерированные до ~12
+        const originalQuestions = [...currentLesson.questions];
+        const extraQuestions = generateExtraQuestions(currentLesson, currentModule.id);
+        questionsQueue = [...originalQuestions, ...extraQuestions];
+        
         wrongQueue = [];
         currentQuestionIndex = 0;
         showingTheory = true;
@@ -347,6 +373,8 @@ function initCourse(currentUser) {
         document.querySelector('#lesson-progress-bar .fill').style.width = `0%`;
         document.getElementById('lesson-title').textContent = `${currentModule.title} — ${currentLesson.title}`;
 
+        const examples = getExamplesForModule(currentModule.id);
+
         questionContainer.innerHTML = `
             <div class="theory-box">
                 <h4>📚 Теория перед уроком:</h4>
@@ -354,11 +382,7 @@ function initCourse(currentUser) {
                 <div class="theory-example">
                     <h5>Примеры:</h5>
                     <ul>
-                        <li><strong>Tawelo</strong> = Привет / Мир</li>
-                        <li><strong>Ai se kanoa</strong> = Я друг</li>
-                        <li><strong>Eo se lina kanoa</strong> = Ты хороший человек</li>
-                        <li><strong>¿Eo tela na suwa we?</strong> = Ты идёшь на море?</li>
-                        <li><strong>¡Tu tela!</strong> = Иди!</li>
+                        ${examples.map(e => `<li><strong>${e.t}</strong> = ${e.r}</li>`).join('')}
                     </ul>
                 </div>
             </div>
@@ -366,6 +390,162 @@ function initCourse(currentUser) {
         checkBtn.classList.add('hidden');
         nextBtn.classList.remove('hidden');
         nextBtn.textContent = 'Начать урок →';
+    }
+
+    function getExamplesForModule(moduleId) {
+        const examplesMap = {
+            1: [
+                { t: "Tawelo", r: "Привет / Мир" },
+                { t: "Ai se kanoa", r: "Я друг" },
+                { t: "Eo se lina kanoa", r: "Ты хороший человек" },
+                { t: "¿Eo tela na suwa we?", r: "Ты идёшь на море?" },
+                { t: "¡Tu tela!", r: "Иди!" }
+            ],
+            2: [
+                { t: "lina lomasuwa", r: "красивый остров" },
+                { t: "na lomasuwa", r: "на острове" },
+                { t: "ko kanoa", r: "с другом" },
+                { t: "to kanoa", r: "для друга" }
+            ],
+            3: [
+                { t: "Ai ti maku", r: "мой дом" },
+                { t: "Toki ti suwalo", r: "лодка отца" },
+                { t: "makuka", r: "дома (мн.ч.)" },
+                { t: "melo lewi", r: "три птицы (без -ka!)" }
+            ],
+            4: [
+                { t: "Malu mahi!", r: "Приятного аппетита!" },
+                { t: "lōta", r: "пожалуйста (при просьбе)" },
+                { t: "mahiloma", r: "кафе (место для еды)" }
+            ],
+            5: [
+                { t: "Ai tela", r: "Я иду (-ke отброшен)" },
+                { t: "Ai maloa mahike", r: "Я хочу есть" },
+                { t: "¡Tu tela!", r: "Иди! (приказ)" }
+            ],
+            6: [
+                { t: "Ai mo tela", r: "я шёл (прошедшее)" },
+                { t: "Ai wa tela", r: "я пойду (будущее)" },
+                { t: "Ai ao tela", r: "я не иду" },
+                { t: "¿Eo tela we?", r: "Ты идёшь? (да/нет)" },
+                { t: "¿Halo eo tela?", r: "Куда ты идёшь?" }
+            ],
+            7: [
+                { t: "saha nalia", r: "красный цветок" },
+                { t: "sō lina", r: "лучше / красивее" },
+                { t: "sō linali", r: "самый лучший" }
+            ],
+            8: [
+                { t: "yasakawi", r: "20 (двадцать)" },
+                { t: "yasa hani", r: "15 (пятнадцать)" },
+                { t: "selatika", r: "лето" },
+                { t: "mukotika", r: "зима" }
+            ],
+            9: [
+                { t: "wēnono", r: "певец (-no = профессия)" },
+                { t: "mahiloma", r: "кафе (-loma = место)" },
+                { t: "tikakāte", r: "часы (-kāte = прибор)" }
+            ],
+            10: [
+                { t: "lewisuwano", r: "самолёт" },
+                { t: "mohaweno", r: "танец (музыка тела)" },
+                { t: "tawelano", r: "соревнование" }
+            ],
+            11: [
+                { t: "yehawai", r: "счастье" },
+                { t: "nekasuwa", r: "галактика (звёздный океан)" },
+                { t: "yonokawi", r: "выбор (два пути)" }
+            ],
+            12: [
+                { t: "Linali!", r: "Круто / имба!" },
+                { t: "Talose!", r: "База / точно!" },
+                { t: "¿Talo we?", r: "Да ладно?!" },
+                { t: "Tini kiso kema noha suwa.", r: "Маленький дождь создаёт большое море." }
+            ]
+        };
+        return examplesMap[moduleId] || examplesMap[1];
+    }
+
+    function generateExtraQuestions(lesson, moduleId) {
+        const extra = [];
+        const moduleWords = getWordsForModule(moduleId);
+        
+        moduleWords.forEach(word => {
+            const alreadyUsed = lesson.questions.some(q => 
+                q.question.includes(word.talosi) || q.question.includes(word.ru)
+            );
+            if (alreadyUsed) return;
+            
+            const direction = Math.random() > 0.5 ? 'ru_to_talosi' : 'talosi_to_ru';
+            
+            if (direction === 'ru_to_talosi') {
+                const wrongOptions = [];
+                const candidates = TALOSI_DATA.words.filter(w => 
+                    w.talosi !== word.talosi && w.type === word.type
+                );
+                while (wrongOptions.length < 3 && candidates.length > wrongOptions.length) {
+                    const rnd = candidates[Math.floor(Math.random() * candidates.length)];
+                    if (!wrongOptions.includes(rnd.talosi)) wrongOptions.push(rnd.talosi);
+                }
+                while (wrongOptions.length < 3) {
+                    const rnd = TALOSI_DATA.words[Math.floor(Math.random() * TALOSI_DATA.words.length)];
+                    if (rnd.talosi !== word.talosi && !wrongOptions.includes(rnd.talosi)) {
+                        wrongOptions.push(rnd.talosi);
+                    }
+                }
+                const options = [word.talosi, ...wrongOptions.slice(0, 3)].sort(() => Math.random() - 0.5);
+                extra.push({
+                    type: 'choice',
+                    question: `Как будет "${word.ru}" на Talosi?`,
+                    options: options,
+                    correct: options.indexOf(word.talosi)
+                });
+            } else {
+                const wrongOptions = [];
+                const candidates = TALOSI_DATA.words.filter(w => 
+                    w.ru !== word.ru && w.type === word.type
+                );
+                while (wrongOptions.length < 3 && candidates.length > wrongOptions.length) {
+                    const rnd = candidates[Math.floor(Math.random() * candidates.length)];
+                    if (!wrongOptions.includes(rnd.ru)) wrongOptions.push(rnd.ru);
+                }
+                while (wrongOptions.length < 3) {
+                    const rnd = TALOSI_DATA.words[Math.floor(Math.random() * TALOSI_DATA.words.length)];
+                    if (rnd.ru !== word.ru && !wrongOptions.includes(rnd.ru)) {
+                        wrongOptions.push(rnd.ru);
+                    }
+                }
+                const options = [word.ru, ...wrongOptions.slice(0, 3)].sort(() => Math.random() - 0.5);
+                extra.push({
+                    type: 'choice',
+                    question: `Что означает "${word.talosi}"?`,
+                    options: options,
+                    correct: options.indexOf(word.ru)
+                });
+            }
+        });
+        
+        return extra.slice(0, 8);
+    }
+
+    function getWordsForModule(moduleId) {
+        const moduleWordMap = {
+            1: ['tawelo', 'kanoa', 'aiwa', 'miseta', 'kawina', 'ai', 'eo', 'sewa', 'lina', 'māna', 'toki'],
+            2: ['lomasuwa', 'suwa', 'sela', 'loya', 'neka', 'tayu', 'weno', 'kiso', 'kisosela', 'kelatini'],
+            3: ['koloa', 'māna', 'toki', 'nilini', 'sawe', 'lōna', 'kanoa', 'maku', 'suwalo'],
+            4: ['mahi', 'kulo', 'tōko', 'kiniwa', 'lumawa', 'luhama', 'suwama', 'hano', 'kōpi', 'mahita', 'mahina'],
+            5: ['telake', 'mahike', 'suwake', 'noloke', 'wēnoke', 'maloake', 'waka', 'kanoake'],
+            6: ['motawe', 'watawe', 'nowa', 'saiko', 'aotawe', 'mo', 'wa', 'ao', 'we'],
+            7: ['luma', 'kuno', 'saha', 'weli', 'nato', 'seya', 'moya', 'lina', 'kumo', 'sō'],
+            8: ['sena', 'kawi', 'melo', 'tuya', 'hani', 'welo', 'simo', 'nala', 'kote', 'yasa', 'sowa', 'yasakawi'],
+            9: ['wēnono', 'wakasino', 'seiwono', 'suwalono', 'tayumano', 'makukeno', 'hinano', 'lewino', 'nekano'],
+            10: ['telano', 'lewisuwano', 'suwano', 'tawelano', 'wēnota', 'mohaweno', 'kanokawi', 'kemalina'],
+            11: ['yehawai', 'huuno', 'waka', 'kīso', 'takata', 'mūko', 'looya', 'yehaye', 'maloata', 'nekasuwa', 'nekaloma'],
+            12: ['linali', 'talose', 'aohana', 'kumo', 'hoya', 'wesa', 'loko']
+        };
+        
+        const words = moduleWordMap[moduleId] || [];
+        return TALOSI_DATA.words.filter(w => words.includes(w.talosi));
     }
 
     function renderQuestion() {
@@ -585,10 +765,12 @@ function initCourse(currentUser) {
         nextBtn.onclick = () => {
             if (moduleDone) {
                 modal.classList.add('hidden');
-                location.reload();
+                renderCourseMap();
             } else {
                 currentLesson = nextLesson;
-                questionsQueue = [...currentLesson.questions];
+                const originalQuestions = [...currentLesson.questions];
+                const extraQuestions = generateExtraQuestions(currentLesson, currentModule.id);
+                questionsQueue = [...originalQuestions, ...extraQuestions];
                 wrongQueue = [];
                 currentQuestionIndex = 0;
                 showingTheory = true;
@@ -600,7 +782,7 @@ function initCourse(currentUser) {
 
     closeBtn.addEventListener('click', () => {
         modal.classList.add('hidden');
-        location.reload();
+        renderCourseMap();
     });
 
     function startInfinitePractice() {
