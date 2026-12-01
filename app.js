@@ -1,12 +1,10 @@
 /**
- * TALOSI APP v7.0 — ПОЛНЫЙ ФАЙЛ
- * - Рабочий плеер (anthem.mp3 из репозитория)
- * - Исправленный переводчик (гибрид: SERVICE_WORDS + пост-обработка)
- * - Только XP (без жизней и серий)
+ * TALOSI APP v7.1 — ПОЛНЫЙ ФАЙЛ
+ * - Рабочий плеер с диагностикой
+ * - Исправленный переводчик (гибрид)
+ * - Только XP
  * - Без location.reload()
- * - Динамические примеры в теории
- * - Автогенерация доп. вопросов
- * - SPA-навигация, авторизация, словарь с категориями
+ * - SPA-навигация
  */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -182,7 +180,7 @@ function initNavigation() {
 }
 
 /* ============================================================
-   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР (РАБОЧИЙ)
+   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР (С ДИАГНОСТИКОЙ)
    ============================================================ */
 function initMusicPlayer() {
     const audio = new Audio();
@@ -195,7 +193,6 @@ function initMusicPlayer() {
 
     let isPlaying = false;
 
-    // Рендер текста гимна
     if (TALOSI_DATA.anthem && lyricsDisplay) {
         lyricsDisplay.innerHTML = TALOSI_DATA.anthem.lyrics.map(line =>
             `<div class="lyric-line">
@@ -205,9 +202,11 @@ function initMusicPlayer() {
         ).join('');
     }
 
-    // Загружаем anthem.mp3 из репозитория
-    audio.src = 'anthem.mp3';
-    audio.preload = 'metadata';
+    const audioUrl = window.location.origin + '/anthem.mp3';
+    console.log('🔊 Загрузка аудио:', audioUrl);
+    
+    audio.src = audioUrl;
+    audio.preload = 'auto';
 
     audio.addEventListener('loadedmetadata', () => {
         durTimeEl.textContent = formatTime(audio.duration);
@@ -215,12 +214,17 @@ function initMusicPlayer() {
     });
 
     audio.addEventListener('canplaythrough', () => {
-        console.log('✅ Гимн готов к воспроизведению');
+        console.log('✅ Гимн готов к воспроизведению, readyState:', audio.readyState);
     });
 
     audio.addEventListener('error', (e) => {
-        console.error('❌ Ошибка загрузки anthem.mp3:', audio.error);
-        console.error('Проверь ссылку: https://talosi.pages.dev/anthem.mp3');
+        console.error('❌ Ошибка загрузки anthem.mp3');
+        console.error('Код ошибки:', audio.error ? audio.error.code : 'unknown');
+        console.error('URL:', audio.src);
+        
+        console.log('🔄 Пробуем относительный путь...');
+        audio.src = 'anthem.mp3';
+        audio.load();
     });
 
     playBtn.addEventListener('click', async () => {
@@ -229,23 +233,54 @@ function initMusicPlayer() {
                 audio.pause();
                 icon.classList.replace('fa-pause', 'fa-play');
                 isPlaying = false;
-            } else {
-                // Если аудио ещё не готово — ждём
-                if (audio.readyState < 2) {
-                    console.log('⏳ Загрузка аудио...');
-                    await new Promise((resolve, reject) => {
-                        audio.addEventListener('canplaythrough', resolve, { once: true });
-                        audio.addEventListener('error', reject, { once: true });
-                        audio.load();
-                    });
-                }
-                await audio.play();
-                icon.classList.replace('fa-play', 'fa-pause');
-                isPlaying = true;
+                return;
             }
+
+            console.log('▶️ Попытка воспроизведения...');
+            console.log('readyState:', audio.readyState);
+            console.log('src:', audio.src);
+
+            if (audio.readyState < 2) {
+                console.log('⏳ Аудио не готово, загружаем...');
+                await new Promise((resolve, reject) => {
+                    const onReady = () => {
+                        audio.removeEventListener('canplaythrough', onReady);
+                        audio.removeEventListener('error', onError);
+                        resolve();
+                    };
+                    const onError = () => {
+                        audio.removeEventListener('canplaythrough', onReady);
+                        audio.removeEventListener('error', onError);
+                        reject(new Error('Ошибка загрузки: ' + (audio.error ? audio.error.code : 'unknown')));
+                    };
+                    audio.addEventListener('canplaythrough', onReady, { once: true });
+                    audio.addEventListener('error', onError, { once: true });
+                    audio.load();
+                    setTimeout(() => reject(new Error('Таймаут загрузки')), 5000);
+                });
+                console.log('✅ Аудио загружено');
+            }
+
+            await audio.play();
+            console.log('✅ Воспроизведение начато');
+            icon.classList.replace('fa-play', 'fa-pause');
+            isPlaying = true;
+            
         } catch (err) {
             console.error('❌ Ошибка воспроизведения:', err);
-            alert('Не удалось воспроизвести гимн. Проверь что файл anthem.mp3 доступен по адресу https://talosi.pages.dev/anthem.mp3');
+            console.error('Тип ошибки:', err.name);
+            console.error('Сообщение:', err.message);
+            
+            let userMessage = 'Не удалось воспроизвести гимн.';
+            if (err.name === 'NotAllowedError') {
+                userMessage = 'Браузер заблокировал воспроизведение. Нажми Play ещё раз.';
+            } else if (err.name === 'NotSupportedError') {
+                userMessage = 'Формат файла не поддерживается. Попробуй MP3 128kbps.';
+            } else if (err.message && err.message.includes('404')) {
+                userMessage = 'Файл не найден. Проверь что anthem.mp3 в корне репозитория.';
+            }
+            
+            alert(userMessage + '\n\nОткрой консоль (F12) для деталей.');
         }
     });
 
@@ -1035,7 +1070,6 @@ function initTranslator() {
             tokens.forEach(token => {
                 const lowerToken = token.toLowerCase();
 
-                // ЖЁСТКИЙ ПРИОРИТЕТ: служебное слово — НЕ ИЩЕМ В СЛОВАРЕ
                 if (SERVICE_WORDS[lowerToken]) {
                     const service = SERVICE_WORDS[lowerToken];
                     if (service.type === 'negation') {
