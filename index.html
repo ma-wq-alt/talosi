@@ -61,11 +61,12 @@
                         <input type="range" id="seek-slider" min="0" max="100" value="0">
                         <span id="current-time">0:00</span> / <span id="duration">0:00</span>
                     </div>
-                    <!-- КНОПКА ЗАГРУЗКИ УДАЛЕНА -->
                     <div class="lyrics-container">
                         <h4>Текст песни с переводом:</h4>
                         <div id="lyrics-display"></div>
                     </div>
+                    <!-- Скрытый video-элемент для MP4/MP3 -->
+                    <video id="anthem-video" src="anthem.mp3" preload="metadata" style="display:none;"></video>
                 </div>
             </div>
         </header>
