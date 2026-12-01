@@ -6,12 +6,14 @@
  * - Повтор ошибок
  * - Экран завершения урока
  * - Словарь с категориями и пагинацией
- * - Без Google TTS
+ * - SPA-навигация между разделами
+ * - Компактный плеер
  */
 
 document.addEventListener('DOMContentLoaded', () => {
     initAuth();
     initTheme();
+    initNavigation();
     initDictionary();
     initTranslator();
 });
@@ -159,7 +161,32 @@ function initTheme() {
 }
 
 /* ============================================================
-   3. МУЗЫКАЛЬНЫЙ ПЛЕЕР
+   3. SPA-НАВИГАЦИЯ
+   ============================================================ */
+function initNavigation() {
+    const navLinks = document.querySelectorAll('.nav-link');
+    const sections = document.querySelectorAll('.page-section');
+
+    navLinks.forEach(link => {
+        link.addEventListener('click', (e) => {
+            e.preventDefault();
+            const targetId = link.getAttribute('data-page');
+            
+            sections.forEach(section => section.classList.remove('active'));
+            navLinks.forEach(l => l.classList.remove('active'));
+            
+            const targetSection = document.getElementById(targetId);
+            if (targetSection) {
+                targetSection.classList.add('active');
+                link.classList.add('active');
+                window.scrollTo(0, 0);
+            }
+        });
+    });
+}
+
+/* ============================================================
+   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР (КОМПАКТНЫЙ)
    ============================================================ */
 function initMusicPlayer() {
     const audio = new Audio();
@@ -238,7 +265,7 @@ function initMusicPlayer() {
 }
 
 /* ============================================================
-   4. КУРС (с повтором ошибок и экраном завершения)
+   5. КУРС
    ============================================================ */
 function initCourse(currentUser) {
     const mapContainer = document.getElementById('course-map');
@@ -425,7 +452,8 @@ function initCourse(currentUser) {
                         userTilesOrder.push(tile);
                     } else {
                         pool.appendChild(btn);
-                        userTilesOrder = userTilesOrder.filter((t, i) => !(t === tile && i === userTilesOrder.indexOf(tile)));
+                        const idx = userTilesOrder.indexOf(tile);
+                        if (idx > -1) userTilesOrder.splice(idx, 1);
                     }
                 });
                 pool.appendChild(btn);
@@ -616,7 +644,7 @@ function initCourse(currentUser) {
 }
 
 /* ============================================================
-   5. СЛОВАРЬ (с категориями и пагинацией)
+   6. СЛОВАРЬ
    ============================================================ */
 function initDictionary() {
     const searchInput = document.getElementById('dict-search');
@@ -646,7 +674,6 @@ function initDictionary() {
     const PAGE_SIZE = 60;
     let currentFiltered = [];
 
-    // Рендер фильтров
     const filtersContainer = document.createElement('div');
     filtersContainer.className = 'category-filters';
     categories.forEach(cat => {
@@ -665,7 +692,6 @@ function initDictionary() {
     });
     searchInput.parentElement.insertAdjacentElement('afterend', filtersContainer);
 
-    // Кнопка "Показать ещё"
     const loadMoreBtn = document.createElement('button');
     loadMoreBtn.className = 'load-more-btn hidden';
     loadMoreBtn.textContent = 'Показать ещё 60 слов';
@@ -739,7 +765,7 @@ function initDictionary() {
 }
 
 /* ============================================================
-   6. ПЕРЕВОДЧИК (с правильными знаками ¿ ¡)
+   7. ПЕРЕВОДЧИК
    ============================================================ */
 function initTranslator() {
     const source = document.getElementById('source-text');
@@ -783,11 +809,9 @@ function initTranslator() {
     function translateSentence(sentence, isRussian) {
         if (!sentence.trim()) return '';
 
-        // Определяем тип предложения
         const isQuestion = /\?\s*$/.test(sentence) || /¿/.test(sentence);
         const isExclamation = /!\s*$/.test(sentence) && !isQuestion;
 
-        // Извлекаем "тело" предложения без знаков препинания
         let body = sentence.replace(/[¿¡?!.]+/g, '').trim();
         if (!body) return sentence;
 
@@ -846,11 +870,9 @@ function initTranslator() {
         let punctuation = '';
 
         if (isRussian) {
-            // РУССКИЙ → TALOSI: добавляем ¿ ¡ в начало, сохраняем ? ! в конце
             if (isQuestion) {
                 translatedBody = '¿' + translatedBody;
                 punctuation = ' we?';
-                // Проверяем, есть ли ha- слово (спец. вопрос) — тогда we не нужен
                 const hasHaWord = /haka|hama|halo|hata|hawe|hana/i.test(body);
                 if (hasHaWord) punctuation = '?';
             } else if (isExclamation) {
@@ -860,7 +882,6 @@ function initTranslator() {
                 punctuation = '.';
             }
         } else {
-            // TALOSI → РУССКИЙ: убираем ¿ ¡ из начала
             if (isQuestion) {
                 punctuation = '?';
             } else if (isExclamation) {
