@@ -1,5 +1,6 @@
 /**
- * TALOSI APP v4.0
+ * TALOSI APP v5.0
+ * - ИСПРАВЛЕННЫЙ ПЕРЕВОДЧИК (лемматизация, чистая латиница, правильная грамматика)
  * - Музыка anthem.mp3 из репозитория (для всех)
  * - Без location.reload() — не выкидывает
  * - Динамические примеры в теории по модулям
@@ -210,7 +211,6 @@ function initMusicPlayer() {
         ).join('');
     }
 
-    // Загружаем anthem.mp3 из репозитория — для ВСЕХ пользователей
     audio.src = 'anthem.mp3';
     audio.addEventListener('canplaythrough', () => {
         if (uploadArea) uploadArea.classList.add('hidden');
@@ -282,7 +282,7 @@ function initMusicPlayer() {
 }
 
 /* ============================================================
-   5. КУРС (без reload, с динамическими примерами и доп. вопросами)
+   5. КУРС
    ============================================================ */
 function initCourse(currentUser) {
     const mapContainer = document.getElementById('course-map');
@@ -357,7 +357,6 @@ function initCourse(currentUser) {
         currentModule = mod;
         currentLesson = mod.lessons.find(l => !user.completedLessons.includes(l.id)) || mod.lessons[0];
         
-        // Оригинальные вопросы + автогенерированные до ~12
         const originalQuestions = [...currentLesson.questions];
         const extraQuestions = generateExtraQuestions(currentLesson, currentModule.id);
         questionsQueue = [...originalQuestions, ...extraQuestions];
@@ -947,7 +946,7 @@ function initDictionary() {
 }
 
 /* ============================================================
-   7. ПЕРЕВОДЧИК
+   7. ПЕРЕВОДЧИК (ПОЛНОСТЬЮ ПЕРЕПИСАН)
    ============================================================ */
 function initTranslator() {
     const source = document.getElementById('source-text');
@@ -955,6 +954,7 @@ function initTranslator() {
     const grammarNote = document.getElementById('grammar-breakdown');
     const clearBtn = document.getElementById('clear-text');
 
+    // Индексы для быстрого поиска
     const ruIndex = new Map();
     const talosiIndex = new Map();
 
@@ -991,49 +991,43 @@ function initTranslator() {
     function translateSentence(sentence, isRussian) {
         if (!sentence.trim()) return '';
 
+        // Определяем тип предложения
         const isQuestion = /\?\s*$/.test(sentence) || /¿/.test(sentence);
         const isExclamation = /!\s*$/.test(sentence) && !isQuestion;
 
+        // Извлекаем "тело" предложения без знаков препинания
         let body = sentence.replace(/[¿¡?!.]+/g, '').trim();
         if (!body) return sentence;
 
-        const tokens = body.match(/[\wāēīōū]+|[^\w\sāēīōū]+|[ \n]+/g) || [];
+        const tokens = body.split(/\s+/);
         let resultTokens = [];
         let notes = [];
 
-        tokens.forEach(token => {
-            if (/^[ \n]+$/.test(token)) {
-                resultTokens.push(token);
-                return;
-            }
+        if (isRussian) {
+            // РУССКИЙ → TALOSI
+            tokens.forEach(token => {
+                const lemma = lemmatizeRussian(token);
+                const found = findInDictionary(lemma);
 
-            const cleanWord = token.toLowerCase();
-
-            if (isRussian) {
-                let found = null;
-                for (const [key, list] of ruIndex.entries()) {
-                    if (key === cleanWord || key.includes(cleanWord)) {
-                        found = list[0];
-                        break;
-                    }
-                }
-
-                if (!found) {
-                    const adapted = adaptWord(cleanWord);
-                    resultTokens.push(adapted);
-                    notes.push(`«${cleanWord}» → ${adapted}`);
-                } else {
+                if (found) {
                     resultTokens.push(found.talosi);
+                } else {
+                    const adapted = adaptWord(token);
+                    resultTokens.push(adapted);
+                    notes.push(`«${token}» → ${adapted}`);
                 }
-            } else {
-                let base = cleanWord;
+            });
+        } else {
+            // TALOSI → РУССКИЙ
+            tokens.forEach(token => {
+                let base = token.toLowerCase();
                 let suffixInfo = '';
 
-                if (cleanWord.endsWith('ka')) {
-                    base = cleanWord.slice(0, -2);
+                if (base.endsWith('ka')) {
+                    base = base.slice(0, -2);
                     suffixInfo = ' (мн.ч.)';
-                } else if (cleanWord.endsWith('ke')) {
-                    base = cleanWord.slice(0, -2);
+                } else if (base.endsWith('ke')) {
+                    base = base.slice(0, -2);
                     suffixInfo = ' (инф.)';
                 }
 
@@ -1042,21 +1036,19 @@ function initTranslator() {
                     const mainTranslation = found.ru.split(',')[0].trim();
                     resultTokens.push(mainTranslation + suffixInfo);
                 } else {
-                    resultTokens.push(`[${cleanWord}]`);
-                    notes.push(`«${cleanWord}» — неизвестное слово`);
+                    resultTokens.push(`[${base}]`);
+                    notes.push(`«${base}» — неизвестное слово`);
                 }
-            }
-        });
+            });
+        }
 
-        let translatedBody = resultTokens.join('');
+        let translatedBody = resultTokens.join(' ');
         let punctuation = '';
 
         if (isRussian) {
             if (isQuestion) {
                 translatedBody = '¿' + translatedBody;
                 punctuation = ' we?';
-                const hasHaWord = /haka|hama|halo|hata|hawe|hana/i.test(body);
-                if (hasHaWord) punctuation = '?';
             } else if (isExclamation) {
                 translatedBody = '¡' + translatedBody;
                 punctuation = '!';
@@ -1077,37 +1069,85 @@ function initTranslator() {
         return translatedBody + punctuation;
     }
 
-    function adaptWord(ruWord) {
-        let res = '';
-        for (const char of ruWord) {
-            let c = char;
-            if ('бпвф'.includes(c)) c = 'w';
-            else if ('гкхцч'.includes(c)) c = 'k';
-            else if ('дт'.includes(c)) c = 't';
-            else if ('жзшщс'.includes(c)) c = 's';
-            else if ('рл'.includes(c)) c = 'l';
-            else if ('мн'.includes(c)) c = c;
-            else if ('й'.includes(c)) c = 'y';
-            else if ('а'.includes(c)) c = 'a';
-            else if ('еэ'.includes(c)) c = 'e';
-            else if ('и'.includes(c)) c = 'i';
-            else if ('о'.includes(c)) c = 'o';
-            else if ('ую'.includes(c)) c = 'u';
-            else if ('я'.includes(c)) c = 'a';
-            else if ('ы'.includes(c)) c = 'i';
-            else c = '';
-            res += c;
+    // Лемматизация русских слов (упрощённая)
+    function lemmatizeRussian(word) {
+        let lemma = word.toLowerCase();
+        
+        // Убираем падежные окончания существительных и прилагательных
+        const nounEndings = ['а', 'я', 'у', 'ю', 'ом', 'ем', 'е', 'и', 'ы', 'ов', 'ев', 'ами', 'ого', 'ому', 'ым', 'ой', 'ую', 'ые', 'их'];
+        for (const ending of nounEndings) {
+            if (lemma.endsWith(ending) && lemma.length > ending.length + 2) {
+                lemma = lemma.slice(0, -ending.length);
+                break;
+            }
         }
 
+        // Убираем глагольные окончания
+        const verbEndings = ['ть', 'ти', 'л', 'ла', 'ли', 'ю', 'у', 'ешь', 'ет', 'ем', 'ете', 'ут', 'ют', 'ишь', 'ит', 'им', 'ите', 'ат', 'ят'];
+        for (const ending of verbEndings) {
+            if (lemma.endsWith(ending) && lemma.length > ending.length + 2) {
+                lemma = lemma.slice(0, -ending.length);
+                break;
+            }
+        }
+
+        return lemma;
+    }
+
+    // Поиск в словаре с учётом леммы
+    function findInDictionary(lemma) {
+        // Прямой поиск
+        if (ruIndex.has(lemma)) {
+            return ruIndex.get(lemma)[0];
+        }
+
+        // Поиск по частичному совпадению
+        for (const [key, list] of ruIndex.entries()) {
+            if (key.includes(lemma) || lemma.includes(key)) {
+                return list[0];
+            }
+        }
+
+        return null;
+    }
+
+    // Адаптация заимствований (СТРОГО ЛАТИНИЦА)
+    function adaptWord(ruWord) {
+        let res = '';
+        const translitMap = {
+            'а': 'a', 'б': 'b', 'в': 'w', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'o',
+            'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
+            'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
+            'ф': 'f', 'х': 'h', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'shch',
+            'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya'
+        };
+
+        for (const char of ruWord.toLowerCase()) {
+            if (translitMap[char] !== undefined) {
+                res += translitMap[char];
+            }
+        }
+
+        // Разбиваем стечения согласных гласной 'a'
         let fixed = '';
         const vowels = 'aeiou';
         for (let i = 0; i < res.length; i++) {
             fixed += res[i];
-            if (!vowels.includes(res[i]) && (i + 1 >= res.length || !vowels.includes(res[i + 1]))) {
+            if (!vowels.includes(res[i]) && i + 1 < res.length && !vowels.includes(res[i + 1])) {
                 fixed += 'a';
             }
         }
-        fixed = fixed.replace(/([^aeiou])\1/g, '$1');
+
+        // Добавляем гласную на конец, если слово оканчивается на согласную
+        if (fixed.length > 0 && !vowels.includes(fixed[fixed.length - 1])) {
+            fixed += 'a';
+        }
+
+        // Убираем двойные гласные на конце
+        if (fixed.length >= 2 && vowels.includes(fixed[fixed.length - 1]) && vowels.includes(fixed[fixed.length - 2])) {
+            fixed = fixed.slice(0, -1);
+        }
+
         return fixed;
     }
 }
