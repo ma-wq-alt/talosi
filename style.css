@@ -1305,3 +1305,86 @@ footer {
     .category-filters { gap: 10px; }
     .category-btn { padding: 10px 15px; font-size: 0.9rem; }
 }
+/* Дополнительные стили для bg-alt и fade-анимаций */
+.bg-alt {
+    background: rgba(0, 0, 0, 0.1);
+    border-radius: 40px;
+    margin: 40px 20px;
+    padding: 60px 20px;
+}
+
+.fade-in {
+    animation: fadeInUp 1s ease-out;
+}
+
+.fade-in-delay {
+    animation: fadeInUp 1s ease-out 0.3s backwards;
+}
+
+.fade-in-delay-2 {
+    animation: fadeInUp 1s ease-out 0.6s backwards;
+}
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Скроллбар для lyrics-container (если всё-таки понадобится) */
+.lyrics-container::-webkit-scrollbar {
+    width: 8px;
+}
+
+.lyrics-container::-webkit-scrollbar-track {
+    background: rgba(255,255,255,0.1);
+    border-radius: 10px;
+}
+
+.lyrics-container::-webkit-scrollbar-thumb {
+    background: linear-gradient(135deg, var(--primary), var(--secondary));
+    border-radius: 10px;
+}
+
+/* Адаптивность для мобильных */
+@media (max-width: 768px) {
+    .hero-content {
+        padding: 20px;
+    }
+    
+    .music-player {
+        padding: 25px;
+    }
+    
+    .player-info {
+        flex-direction: column;
+        text-align: center;
+    }
+    
+    .track-details h3,
+    .track-details p {
+        text-align: center;
+    }
+    
+    .nav-right {
+        gap: 10px;
+    }
+    
+    .user-badge {
+        display: none;
+    }
+    
+    .category-filters {
+        gap: 8px;
+    }
+    
+    .category-btn {
+        padding: 8px 12px;
+        font-size: 0.85rem;
+    }
+}
