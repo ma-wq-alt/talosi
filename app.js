@@ -1,8 +1,8 @@
 /**
- * TALOSI APP v7.1 — ПОЛНЫЙ ФАЙЛ
- * - Рабочий плеер с диагностикой
+ * TALOSI APP v8.0 — ПОЛНЫЙ ФАЙЛ
+ * - Плеер на <video> (играет MP4 и MP3)
  * - Исправленный переводчик (гибрид)
- * - Только XP
+ * - Только XP (без жизней и серий)
  * - Без location.reload()
  * - SPA-навигация
  */
@@ -180,10 +180,10 @@ function initNavigation() {
 }
 
 /* ============================================================
-   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР (С ДИАГНОСТИКОЙ)
+   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР (на <video> — играет MP4 и MP3)
    ============================================================ */
 function initMusicPlayer() {
-    const audio = new Audio();
+    const video = document.getElementById('anthem-video');
     const playBtn = document.getElementById('play-btn');
     const seekSlider = document.getElementById('seek-slider');
     const currTimeEl = document.getElementById('current-time');
@@ -202,96 +202,43 @@ function initMusicPlayer() {
         ).join('');
     }
 
-    const audioUrl = window.location.origin + '/anthem.mp3';
-    console.log('🔊 Загрузка аудио:', audioUrl);
-    
-    audio.src = audioUrl;
-    audio.preload = 'auto';
+    video.src = 'anthem.mp3';
+    video.preload = 'metadata';
 
-    audio.addEventListener('loadedmetadata', () => {
-        durTimeEl.textContent = formatTime(audio.duration);
-        console.log('✅ Метаданные загружены, длительность:', audio.duration);
+    video.addEventListener('loadedmetadata', () => {
+        durTimeEl.textContent = formatTime(video.duration);
+        console.log('✅ Гимн готов, длительность:', video.duration);
     });
 
-    audio.addEventListener('canplaythrough', () => {
-        console.log('✅ Гимн готов к воспроизведению, readyState:', audio.readyState);
-    });
-
-    audio.addEventListener('error', (e) => {
-        console.error('❌ Ошибка загрузки anthem.mp3');
-        console.error('Код ошибки:', audio.error ? audio.error.code : 'unknown');
-        console.error('URL:', audio.src);
-        
-        console.log('🔄 Пробуем относительный путь...');
-        audio.src = 'anthem.mp3';
-        audio.load();
+    video.addEventListener('error', (e) => {
+        console.error('❌ Ошибка загрузки anthem.mp3:', video.error);
     });
 
     playBtn.addEventListener('click', async () => {
         try {
             if (isPlaying) {
-                audio.pause();
+                video.pause();
                 icon.classList.replace('fa-pause', 'fa-play');
                 isPlaying = false;
-                return;
+            } else {
+                await video.play();
+                icon.classList.replace('fa-play', 'fa-pause');
+                isPlaying = true;
             }
-
-            console.log('▶️ Попытка воспроизведения...');
-            console.log('readyState:', audio.readyState);
-            console.log('src:', audio.src);
-
-            if (audio.readyState < 2) {
-                console.log('⏳ Аудио не готово, загружаем...');
-                await new Promise((resolve, reject) => {
-                    const onReady = () => {
-                        audio.removeEventListener('canplaythrough', onReady);
-                        audio.removeEventListener('error', onError);
-                        resolve();
-                    };
-                    const onError = () => {
-                        audio.removeEventListener('canplaythrough', onReady);
-                        audio.removeEventListener('error', onError);
-                        reject(new Error('Ошибка загрузки: ' + (audio.error ? audio.error.code : 'unknown')));
-                    };
-                    audio.addEventListener('canplaythrough', onReady, { once: true });
-                    audio.addEventListener('error', onError, { once: true });
-                    audio.load();
-                    setTimeout(() => reject(new Error('Таймаут загрузки')), 5000);
-                });
-                console.log('✅ Аудио загружено');
-            }
-
-            await audio.play();
-            console.log('✅ Воспроизведение начато');
-            icon.classList.replace('fa-play', 'fa-pause');
-            isPlaying = true;
-            
         } catch (err) {
             console.error('❌ Ошибка воспроизведения:', err);
-            console.error('Тип ошибки:', err.name);
-            console.error('Сообщение:', err.message);
-            
-            let userMessage = 'Не удалось воспроизвести гимн.';
-            if (err.name === 'NotAllowedError') {
-                userMessage = 'Браузер заблокировал воспроизведение. Нажми Play ещё раз.';
-            } else if (err.name === 'NotSupportedError') {
-                userMessage = 'Формат файла не поддерживается. Попробуй MP3 128kbps.';
-            } else if (err.message && err.message.includes('404')) {
-                userMessage = 'Файл не найден. Проверь что anthem.mp3 в корне репозитория.';
-            }
-            
-            alert(userMessage + '\n\nОткрой консоль (F12) для деталей.');
+            alert('Не удалось воспроизвести гимн. Проверь консоль (F12).');
         }
     });
 
-    audio.addEventListener('timeupdate', () => {
-        if (audio.duration) {
-            seekSlider.value = (audio.currentTime / audio.duration) * 100;
+    video.addEventListener('timeupdate', () => {
+        if (video.duration) {
+            seekSlider.value = (video.currentTime / video.duration) * 100;
         }
-        currTimeEl.textContent = formatTime(audio.currentTime);
+        currTimeEl.textContent = formatTime(video.currentTime);
     });
 
-    audio.addEventListener('ended', () => {
+    video.addEventListener('ended', () => {
         isPlaying = false;
         icon.classList.replace('fa-pause', 'fa-play');
         seekSlider.value = 0;
@@ -299,8 +246,8 @@ function initMusicPlayer() {
     });
 
     seekSlider.addEventListener('input', () => {
-        if (audio.duration) {
-            audio.currentTime = (seekSlider.value / 100) * audio.duration;
+        if (video.duration) {
+            video.currentTime = (seekSlider.value / 100) * video.duration;
         }
     });
 
