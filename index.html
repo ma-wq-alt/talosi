@@ -19,15 +19,15 @@
         </div>
     </div>
 
-    <!-- ОСНОВНОЕ ПРИЛОЖЕНИЕ (Скрыто до входа) -->
+    <!-- ОСНОВНОЕ ПРИЛОЖЕНИЕ -->
     <div id="app-container" class="hidden">
         <nav class="navbar glass">
             <div class="logo"><i class="fa-solid fa-sun"></i> Talosi</div>
             <ul class="nav-links">
-                <li><a href="#hero">Главная</a></li>
-                <li><a href="#course">Курс</a></li>
-                <li><a href="#translator">Переводчик</a></li>
-                <li><a href="#dictionary">Словарь</a></li>
+                <li><a href="#hero" class="nav-link active" data-page="hero">Главная</a></li>
+                <li><a href="#course" class="nav-link" data-page="course">Курс</a></li>
+                <li><a href="#translator" class="nav-link" data-page="translator">Переводчик</a></li>
+                <li><a href="#dictionary" class="nav-link" data-page="dictionary">Словарь</a></li>
             </ul>
             <div class="nav-right">
                 <span class="user-badge"><i class="fa-solid fa-user"></i> <span id="user-nickname"></span></span>
@@ -37,7 +37,7 @@
         </nav>
 
         <!-- Hero Section -->
-        <header id="hero" class="hero-section">
+        <header id="hero" class="hero-section page-section active">
             <div class="hero-bg-waves">
                 <svg viewBox="0 0 1440 300" preserveAspectRatio="none">
                     <path d="M0,100 C300,200 600,0 900,100 C1200,200 1440,50 1440,100 L1440,300 L0,300 Z" fill="rgba(255,255,255,0.2)"></path>
@@ -76,7 +76,7 @@
         </header>
 
         <!-- Course Section -->
-        <section id="course" class="section-container">
+        <section id="course" class="section-container page-section">
             <h2 class="section-title">Путь Островитянина</h2>
             <div class="course-stats glass">
                 <div class="stat-item"><i class="fa-solid fa-fire"></i> Серия: <span id="streak-count">0</span></div>
@@ -101,7 +101,7 @@
         </div>
 
         <!-- Translator Section -->
-        <section id="translator" class="section-container bg-alt">
+        <section id="translator" class="section-container page-section">
             <h2 class="section-title">Мудрый Переводчик</h2>
             <div class="translator-wrapper glass">
                 <div class="trans-box">
@@ -120,7 +120,7 @@
         </section>
 
         <!-- Dictionary Section -->
-        <section id="dictionary" class="section-container">
+        <section id="dictionary" class="section-container page-section">
             <h2 class="section-title">Живой Словарь</h2>
             <div class="search-bar glass">
                 <i class="fa-solid fa-search"></i>
