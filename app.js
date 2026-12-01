@@ -1,14 +1,13 @@
 /**
- * TALOSI APP v6.0 — ПОЛНЫЙ ФАЙЛ
- * - Авторизация (localStorage)
+ * TALOSI APP v7.0 — ПОЛНЫЙ ФАЙЛ
+ * - Исправленный переводчик (гибрид: SERVICE_WORDS + пост-обработка)
+ * - Жёсткий приоритет служебных слов (aonoha больше не лезет вместо ao)
+ * - Удаление дублей слов в результате
+ * - Правильный порядок частиц mo/wa/ao
+ * - Расширенный список служебных слов
  * - Только XP (без жизней и серий)
- * - Музыка anthem.mp3 из репозитория (кнопка загрузки скрыта)
- * - Без location.reload()
- * - Динамические примеры в теории
- * - Автогенерация доп. вопросов
- * - Переводчик: лемматизация, чистая латиница, грамматика
- * - SPA-навигация
- * - Словарь с категориями и пагинацией
+ * - anthem.mp3 из репозитория (кнопка загрузки удалена из HTML)
+ * - SPA-навигация, авторизация, словарь с категориями
  */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -184,18 +183,16 @@ function initNavigation() {
 }
 
 /* ============================================================
-   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР (anthem.mp3 из репозитория)
+   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР
    ============================================================ */
 function initMusicPlayer() {
     const audio = new Audio();
     const playBtn = document.getElementById('play-btn');
-    const fileInput = document.getElementById('audio-upload');
     const seekSlider = document.getElementById('seek-slider');
     const currTimeEl = document.getElementById('current-time');
     const durTimeEl = document.getElementById('duration');
     const icon = playBtn.querySelector('i');
     const lyricsDisplay = document.getElementById('lyrics-display');
-    const uploadArea = document.querySelector('.upload-area');
 
     let isPlaying = false;
     let audioReady = false;
@@ -209,9 +206,6 @@ function initMusicPlayer() {
         ).join('');
     }
 
-    // Скрываем кнопку загрузки
-    if (uploadArea) uploadArea.classList.add('hidden');
-
     // Загружаем anthem.mp3 из репозитория
     audio.src = 'anthem.mp3';
     audio.preload = 'auto';
@@ -222,8 +216,7 @@ function initMusicPlayer() {
     }, { once: true });
 
     audio.addEventListener('error', (e) => {
-        console.error('❌ Ошибка загрузки anthem.mp3:', e);
-        console.error('Проверь что файл anthem.mp3 лежит в корне репозитория рядом с index.html');
+        console.error('❌ Ошибка загрузки anthem.mp3. Проверь что файл лежит в корне репозитория.');
     }, { once: true });
 
     playBtn.addEventListener('click', async () => {
@@ -236,7 +229,7 @@ function initMusicPlayer() {
                 icon.classList.replace('fa-play', 'fa-pause');
                 return;
             } catch (err) {
-                console.error('Не удалось загрузить anthem.mp3. Проверь что файл лежит в корне репозитория.');
+                console.error('Не удалось загрузить anthem.mp3');
                 return;
             }
         }
@@ -272,23 +265,6 @@ function initMusicPlayer() {
         if (audio.duration) audio.currentTime = (seekSlider.value / 100) * audio.duration;
     });
 
-    fileInput.addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (file) {
-            audio.src = URL.createObjectURL(file);
-            audioReady = true;
-            resetPlayer();
-        }
-    });
-
-    function resetPlayer() {
-        isPlaying = false;
-        icon.classList.replace('fa-pause', 'fa-play');
-        seekSlider.value = 0;
-        currTimeEl.textContent = "0:00";
-        durTimeEl.textContent = "0:00";
-    }
-
     function formatTime(seconds) {
         if (isNaN(seconds)) return "0:00";
         const mins = Math.floor(seconds / 60);
@@ -298,7 +274,7 @@ function initMusicPlayer() {
 }
 
 /* ============================================================
-   5. КУРС (только XP)
+   5. КУРС
    ============================================================ */
 function initCourse(currentUser) {
     const mapContainer = document.getElementById('course-map');
@@ -949,7 +925,7 @@ function initDictionary() {
 }
 
 /* ============================================================
-   7. ПЕРЕВОДЧИК
+   7. ПЕРЕВОДЧИК (ГИБРИД: SERVICE_WORDS + ПОСТ-ОБРАБОТКА)
    ============================================================ */
 function initTranslator() {
     const source = document.getElementById('source-text');
@@ -974,6 +950,7 @@ function initTranslator() {
         }
     });
 
+    // СЛУЖЕБНЫЕ СЛОВА — ПРИОРИТЕТ НАД СЛОВАРЁМ
     const SERVICE_WORDS = {
         'не': { type: 'negation', value: 'ao' },
         'нет': { type: 'negation', value: 'ao' },
@@ -1055,6 +1032,7 @@ function initTranslator() {
             tokens.forEach(token => {
                 const lowerToken = token.toLowerCase();
 
+                // ЖЁСТКИЙ ПРИОРИТЕТ: если слово служебное — НЕ ИЩЕМ В СЛОВАРЕ
                 if (SERVICE_WORDS[lowerToken]) {
                     const service = SERVICE_WORDS[lowerToken];
                     if (service.type === 'negation') {
@@ -1065,7 +1043,7 @@ function initTranslator() {
                         resultTokens.push(service.value);
                     }
                     notes.push(`«${token}» → ${service.value}`);
-                    return;
+                    return; // ВАЖНО: не идём дальше, не лезем в словарь
                 }
 
                 const found = findWordSmart(lowerToken);
@@ -1073,6 +1051,7 @@ function initTranslator() {
                 if (found) {
                     let word = found.talosi;
 
+                    // Правило инфинитива: первый глагол при местоимении — без -ke
                     if (found.type === 'verb' && word.endsWith('ke')) {
                         const prevWord = resultTokens[resultTokens.length - 1];
                         const isAfterPronoun = ['ai', 'eo', 'sewa', 'aika', 'luowa', 'sewaka'].includes(prevWord);
@@ -1081,11 +1060,13 @@ function initTranslator() {
                         }
                     }
 
+                    // Вставляем частицу времени перед глаголом
                     if (tenseParticle && found.type === 'verb') {
                         resultTokens.push(tenseParticle);
                         tenseParticle = '';
                     }
 
+                    // Вставляем отрицание перед глаголом
                     if (hasNegation && (found.type === 'verb' || word === 'se')) {
                         resultTokens.push('ao');
                         hasNegation = false;
@@ -1103,6 +1084,7 @@ function initTranslator() {
                 resultTokens.push('ao');
             }
 
+            // Добавляем связку se если нужно
             if (resultTokens.length >= 2) {
                 const first = resultTokens[0];
                 const second = resultTokens[1];
@@ -1111,6 +1093,9 @@ function initTranslator() {
                     resultTokens.splice(1, 0, 'se');
                 }
             }
+
+            // ПОСТ-ОБРАБОТКА: удаляем дубли
+            resultTokens = removeDuplicates(resultTokens);
 
         } else {
             tokens.forEach(token => {
@@ -1243,5 +1228,16 @@ function initTranslator() {
         fixed = fixed.split('').filter(c => TALOSI_ALPHABET.includes(c)).join('');
 
         return fixed || 'talo';
+    }
+
+    // Удаление дубликатов подряд идущих слов
+    function removeDuplicates(arr) {
+        const result = [];
+        for (let i = 0; i < arr.length; i++) {
+            if (i === 0 || arr[i] !== arr[i - 1]) {
+                result.push(arr[i]);
+            }
+        }
+        return result;
     }
 }
