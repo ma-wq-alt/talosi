@@ -1,33 +1,31 @@
 /**
- * TALOSI APP v2.0
- * - Локальная регистрация/вход
- * - Исправленный переводчик (пунктуация, ¿ ¡)
+ * TALOSI APP v3.0
+ * - Авторизация через localStorage
+ * - Исправленные знаки ¿ ¡
+ * - Tiles с реальной логикой перемещения
+ * - Повтор ошибок
+ * - Экран завершения урока
+ * - Словарь с категориями и пагинацией
  * - Без Google TTS
- * - Теория перед уроками
  */
 
 document.addEventListener('DOMContentLoaded', () => {
     initAuth();
     initTheme();
-    initMusicPlayer();
     initDictionary();
     initTranslator();
-    // Курс инициализируется только после входа
 });
 
 /* ============================================================
-   1. АВТОРИЗАЦИЯ И РЕГИСТРАЦИЯ (LocalStorage)
+   1. АВТОРИЗАЦИЯ
    ============================================================ */
 function initAuth() {
     const authContainer = document.getElementById('auth-container');
     const appContainer = document.getElementById('app-container');
     const loginForm = document.getElementById('login-form');
-    const registerForm = document.getElementById('register-form');
-    const toggleAuthBtn = document.getElementById('toggle-auth');
-    
-    // Проверка сессии
+
     const currentUser = JSON.parse(localStorage.getItem('talosi_user'));
-    
+
     if (currentUser) {
         showApp(currentUser);
     } else {
@@ -43,33 +41,33 @@ function initAuth() {
     function showApp(user) {
         authContainer.classList.add('hidden');
         appContainer.classList.remove('hidden');
-        document.getElementById('user-nickname').textContent = user.nickname;
-        initCourse(user); // Запускаем курс с данными пользователя
+        const nickEl = document.getElementById('user-nickname');
+        if (nickEl) nickEl.textContent = user.nickname;
+        initMusicPlayer();
+        initCourse(user);
     }
 
     function renderLoginForm() {
         loginForm.innerHTML = `
-            <h2>Вход в Talosi</h2>
+            <h2 style="color:#fff;margin-bottom:25px;">Вход в Talosi</h2>
             <input type="text" id="login-nick" placeholder="Никнейм" autocomplete="off">
             <input type="password" id="login-pass" placeholder="Пароль">
-            <button id="btn-login" class="btn-primary">Войти</button>
+            <button id="btn-login" class="btn-primary" style="width:100%;margin-top:15px;">Войти</button>
             <p class="auth-switch">Нет аккаунта? <span id="to-register">Зарегистрироваться</span></p>
         `;
-
         document.getElementById('btn-login').addEventListener('click', handleLogin);
         document.getElementById('to-register').addEventListener('click', renderRegisterForm);
     }
 
     function renderRegisterForm() {
         loginForm.innerHTML = `
-            <h2>Регистрация</h2>
+            <h2 style="color:#fff;margin-bottom:25px;">Регистрация</h2>
             <input type="text" id="reg-nick" placeholder="Придумай никнейм" autocomplete="off">
             <input type="password" id="reg-pass" placeholder="Придумай пароль">
             <input type="password" id="reg-pass-confirm" placeholder="Повтори пароль">
-            <button id="btn-register" class="btn-primary">Создать аккаунт</button>
+            <button id="btn-register" class="btn-primary" style="width:100%;margin-top:15px;">Создать аккаунт</button>
             <p class="auth-switch">Уже есть аккаунт? <span id="to-login">Войти</span></p>
         `;
-
         document.getElementById('btn-register').addEventListener('click', handleRegister);
         document.getElementById('to-login').addEventListener('click', renderLoginForm);
     }
@@ -92,6 +90,7 @@ function initAuth() {
         if (!nick || !pass) return alert('Заполни все поля!');
         if (pass !== confirm) return alert('Пароли не совпадают!');
         if (nick.length < 3) return alert('Ник должен быть минимум 3 символа!');
+        if (pass.length < 4) return alert('Пароль должен быть минимум 4 символа!');
 
         const users = JSON.parse(localStorage.getItem('talosi_users_db') || '{}');
         if (users[nick.toLowerCase()]) return alert('Этот никнейм уже занят!');
@@ -108,8 +107,6 @@ function initAuth() {
 
         users[nick.toLowerCase()] = newUser;
         localStorage.setItem('talosi_users_db', JSON.stringify(users));
-        
-        // Автологин после регистрации
         localStorage.setItem('talosi_user', JSON.stringify(newUser));
         showApp(newUser);
     }
@@ -128,7 +125,6 @@ function initAuth() {
         showApp(user);
     }
 
-    // Глобальный выход (можно повесить на кнопку в профиле)
     window.logout = () => {
         localStorage.removeItem('talosi_user');
         location.reload();
@@ -140,6 +136,7 @@ function initAuth() {
    ============================================================ */
 function initTheme() {
     const toggle = document.getElementById('theme-toggle');
+    if (!toggle) return;
     const body = document.body;
     const icon = toggle.querySelector('i');
 
@@ -173,6 +170,7 @@ function initMusicPlayer() {
     const durTimeEl = document.getElementById('duration');
     const icon = playBtn.querySelector('i');
     const lyricsDisplay = document.getElementById('lyrics-display');
+    const uploadArea = document.querySelector('.upload-area');
 
     let isPlaying = false;
 
@@ -189,6 +187,7 @@ function initMusicPlayer() {
         const file = e.target.files[0];
         if (file) {
             audio.src = URL.createObjectURL(file);
+            if (uploadArea) uploadArea.classList.add('hidden');
             resetPlayer();
         }
     });
@@ -211,6 +210,7 @@ function initMusicPlayer() {
     });
 
     audio.addEventListener('loadedmetadata', () => durTimeEl.textContent = formatTime(audio.duration));
+
     audio.addEventListener('ended', () => {
         isPlaying = false;
         icon.classList.replace('fa-pause', 'fa-play');
@@ -238,7 +238,7 @@ function initMusicPlayer() {
 }
 
 /* ============================================================
-   4. КУРС (С УЧЕТОМ ПОЛЬЗОВАТЕЛЯ)
+   4. КУРС (с повтором ошибок и экраном завершения)
    ============================================================ */
 function initCourse(currentUser) {
     const mapContainer = document.getElementById('course-map');
@@ -252,28 +252,27 @@ function initCourse(currentUser) {
     const livesEl = document.getElementById('lives-count');
     const streakEl = document.getElementById('streak-count');
 
-    // Работаем с копией данных пользователя
-    let user = {...currentUser};
+    let user = JSON.parse(JSON.stringify(currentUser));
 
     function saveUser() {
         localStorage.setItem('talosi_user', JSON.stringify(user));
-        // Обновляем общую базу
         const db = JSON.parse(localStorage.getItem('talosi_users_db') || '{}');
-        if(db[user.nickname.toLowerCase()]) {
+        if (db[user.nickname.toLowerCase()]) {
             db[user.nickname.toLowerCase()] = user;
             localStorage.setItem('talosi_users_db', JSON.stringify(db));
         }
     }
 
     function updateStats() {
-        xpEl.textContent = user.xp;
-        livesEl.textContent = user.lives;
-        streakEl.textContent = user.streak;
+        if (xpEl) xpEl.textContent = user.xp;
+        if (livesEl) livesEl.textContent = user.lives;
+        if (streakEl) streakEl.textContent = user.streak;
         saveUser();
     }
     updateStats();
 
     const allModules = [...COURSE_DATA, INFINITE_PRACTICE];
+    mapContainer.innerHTML = '';
     allModules.forEach((mod, index) => {
         const node = document.createElement('div');
         const isLocked = index > 0 && index < COURSE_DATA.length && !isModuleCompleted(COURSE_DATA[index - 1].id);
@@ -296,8 +295,11 @@ function initCourse(currentUser) {
     let currentLesson = null;
     let currentQuestionIndex = 0;
     let questionsQueue = [];
+    let wrongQueue = [];
     let selectedOption = null;
     let showingTheory = false;
+    let userTilesOrder = [];
+    let answered = false;
 
     function startModule(mod) {
         if (mod.id === "infinite") {
@@ -307,6 +309,7 @@ function initCourse(currentUser) {
         currentModule = mod;
         currentLesson = mod.lessons.find(l => !user.completedLessons.includes(l.id)) || mod.lessons[0];
         questionsQueue = [...currentLesson.questions];
+        wrongQueue = [];
         currentQuestionIndex = 0;
         showingTheory = true;
         modal.classList.remove('hidden');
@@ -327,6 +330,8 @@ function initCourse(currentUser) {
                         <li><strong>Tawelo</strong> = Привет / Мир</li>
                         <li><strong>Ai se kanoa</strong> = Я друг</li>
                         <li><strong>Eo se lina kanoa</strong> = Ты хороший человек</li>
+                        <li><strong>¿Eo tela na suwa we?</strong> = Ты идёшь на море?</li>
+                        <li><strong>¡Tu tela!</strong> = Иди!</li>
                     </ul>
                 </div>
             </div>
@@ -338,6 +343,13 @@ function initCourse(currentUser) {
 
     function renderQuestion() {
         if (currentQuestionIndex >= questionsQueue.length) {
+            if (wrongQueue.length > 0) {
+                questionsQueue = [...wrongQueue];
+                wrongQueue = [];
+                currentQuestionIndex = 0;
+                showRetryScreen();
+                return;
+            }
             finishLesson();
             return;
         }
@@ -345,15 +357,20 @@ function initCourse(currentUser) {
         const q = questionsQueue[currentQuestionIndex];
         const progress = (currentQuestionIndex / questionsQueue.length) * 100;
         document.querySelector('#lesson-progress-bar .fill').style.width = `${progress}%`;
-        document.getElementById('lesson-title').textContent = 
+        document.getElementById('lesson-title').textContent =
             `${currentModule.title} — ${currentLesson.title} (${currentQuestionIndex + 1}/${questionsQueue.length})`;
 
         selectedOption = null;
+        userTilesOrder = [];
+        answered = false;
+
         let html = '';
 
         if (q.type === 'choice') {
             html = `<h4>${q.question}</h4><div class="lesson-options">`;
-            q.options.forEach((opt, idx) => html += `<button class="option-btn" data-idx="${idx}">${opt}</button>`);
+            q.options.forEach((opt, idx) => {
+                html += `<button class="option-btn" data-idx="${idx}">${opt}</button>`;
+            });
             html += `</div>`;
         } else if (q.type === 'dialogue') {
             html = `
@@ -364,10 +381,13 @@ function initCourse(currentUser) {
                 </div>
                 <h4>${q.question}</h4>
                 <div class="lesson-options">`;
-            q.options.forEach((opt, idx) => html += `<button class="option-btn" data-idx="${idx}">${opt}</button>`);
+            q.options.forEach((opt, idx) => {
+                html += `<button class="option-btn" data-idx="${idx}">${opt}</button>`;
+            });
             html += `</div>`;
         } else if (q.type === 'tiles') {
             html = `<h4>${q.question}</h4>
+                    <p style="color:rgba(255,255,255,0.7);font-size:0.95rem;margin-bottom:15px;">Нажимай на плитки внизу, чтобы собрать фразу. Клик по плитке в ответе — вернёт её обратно.</p>
                     <div class="tiles-answer" id="tiles-answer"></div>
                     <div class="tiles-pool" id="tiles-pool"></div>`;
         } else if (q.type === 'input') {
@@ -377,21 +397,64 @@ function initCourse(currentUser) {
 
         questionContainer.innerHTML = html;
         checkBtn.classList.remove('hidden');
+        checkBtn.textContent = 'Проверить';
         nextBtn.classList.add('hidden');
-        nextBtn.textContent = 'Далее →';
 
         if (q.type === 'choice' || q.type === 'dialogue') {
             document.querySelectorAll('.option-btn').forEach(btn => {
                 btn.addEventListener('click', (e) => {
+                    if (answered) return;
                     document.querySelectorAll('.option-btn').forEach(b => b.classList.remove('selected'));
                     e.target.classList.add('selected');
                     selectedOption = parseInt(e.target.dataset.idx);
                 });
             });
+        } else if (q.type === 'tiles') {
+            const pool = document.getElementById('tiles-pool');
+            const answer = document.getElementById('tiles-answer');
+            const shuffled = [...q.tiles].sort(() => Math.random() - 0.5);
+            shuffled.forEach((tile, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'tile';
+                btn.textContent = tile;
+                btn.dataset.idx = idx;
+                btn.addEventListener('click', () => {
+                    if (answered) return;
+                    if (btn.parentElement === pool) {
+                        answer.appendChild(btn);
+                        userTilesOrder.push(tile);
+                    } else {
+                        pool.appendChild(btn);
+                        userTilesOrder = userTilesOrder.filter((t, i) => !(t === tile && i === userTilesOrder.indexOf(tile)));
+                    }
+                });
+                pool.appendChild(btn);
+            });
+        } else if (q.type === 'input') {
+            const input = document.getElementById('input-answer');
+            input.focus();
+            input.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter' && !answered) checkBtn.click();
+            });
         }
     }
 
+    function showRetryScreen() {
+        document.querySelector('#lesson-progress-bar .fill').style.width = `100%`;
+        document.getElementById('lesson-title').textContent = `${currentModule.title} — Повтор ошибок`;
+        questionContainer.innerHTML = `
+            <div class="theory-box" style="text-align:center;">
+                <h4>⚠️ Есть ошибки!</h4>
+                <p style="color:#fff;font-size:1.1rem;margin:15px 0;">Ты ответил неправильно на ${wrongQueue.length} вопрос(ов). Сейчас повторим их ещё раз!</p>
+            </div>
+        `;
+        checkBtn.classList.add('hidden');
+        nextBtn.classList.remove('hidden');
+        nextBtn.textContent = 'Повторить ошибки →';
+    }
+
     checkBtn.addEventListener('click', () => {
+        if (answered) return;
         const q = questionsQueue[currentQuestionIndex];
         let isCorrect = false;
 
@@ -400,38 +463,69 @@ function initCourse(currentUser) {
             isCorrect = selectedOption === q.correct;
             const btns = document.querySelectorAll('.option-btn');
             btns[selectedOption].classList.add(isCorrect ? 'correct' : 'wrong');
-            if (!isCorrect) btns[q.correct].classList.add('correct');
+            if (!isCorrect) {
+                btns[q.correct].classList.add('correct');
+                const hint = document.createElement('div');
+                hint.className = 'correct-hint';
+                hint.textContent = `Правильный ответ: ${q.options[q.correct]}`;
+                questionContainer.appendChild(hint);
+            }
+        } else if (q.type === 'tiles') {
+            if (userTilesOrder.length === 0) return;
+            const userAnswer = userTilesOrder.join(' ');
+            isCorrect = userAnswer === q.correct;
+            const answerDiv = document.getElementById('tiles-answer');
+            answerDiv.classList.add(isCorrect ? 'correct-answer' : 'wrong-answer');
+            if (!isCorrect) {
+                const hint = document.createElement('div');
+                hint.className = 'correct-hint';
+                hint.textContent = `Правильный ответ: ${q.correct}`;
+                questionContainer.appendChild(hint);
+            }
         } else if (q.type === 'input') {
             const input = document.getElementById('input-answer');
-            const userAnswer = input.value.trim().toLowerCase();
-            const allCorrect = [q.correct, ...(q.alternatives || [])].map(s => s.toLowerCase());
+            const userAnswer = input.value.trim().toLowerCase().replace(/[.!?,]/g, '');
+            const allCorrect = [q.correct, ...(q.alternatives || [])].map(s => s.toLowerCase().replace(/[.!?,]/g, ''));
             isCorrect = allCorrect.includes(userAnswer);
-            input.style.borderColor = isCorrect ? '#2ecc71' : '#e74c3c';
+            input.classList.add(isCorrect ? 'correct-answer' : 'wrong-answer');
+            if (!isCorrect) {
+                const hint = document.createElement('div');
+                hint.className = 'correct-hint';
+                hint.textContent = `Правильный ответ: ${q.correct}`;
+                questionContainer.appendChild(hint);
+            }
         }
 
-        if (isCorrect) user.xp += 10;
-        else user.lives = Math.max(0, user.lives - 1);
-        
+        answered = true;
+
+        if (isCorrect) {
+            user.xp += 10;
+        } else {
+            user.lives = Math.max(0, user.lives - 1);
+            wrongQueue.push(q);
+        }
         updateStats();
+
         checkBtn.classList.add('hidden');
         nextBtn.classList.remove('hidden');
+        nextBtn.textContent = isCorrect ? 'Далее →' : 'Понятно, далее →';
     });
 
     nextBtn.addEventListener('click', () => {
         if (showingTheory) {
             showingTheory = false;
             renderQuestion();
-        } else {
-            currentQuestionIndex++;
-            renderQuestion();
+            return;
         }
+        currentQuestionIndex++;
+        renderQuestion();
     });
 
     function finishLesson() {
         const lessonId = currentLesson.id;
-        if (!user.completedLessons.includes(lessonId)) {
+        const wasCompleted = user.completedLessons.includes(lessonId);
+        if (!wasCompleted) {
             user.completedLessons.push(lessonId);
-            
             const today = new Date().toDateString();
             if (user.lastPlayDate !== today) {
                 user.streak++;
@@ -439,16 +533,53 @@ function initCourse(currentUser) {
             }
             updateStats();
         }
-        modal.classList.add('hidden');
-        location.reload();
+
+        const nextLesson = currentModule.lessons.find(l => !user.completedLessons.includes(l.id));
+        const moduleDone = !nextLesson;
+
+        document.querySelector('#lesson-progress-bar .fill').style.width = `100%`;
+        document.getElementById('lesson-title').textContent = moduleDone ? '🎉 Модуль завершён!' : '✅ Урок завершён!';
+        questionContainer.innerHTML = `
+            <div class="theory-box" style="text-align:center;">
+                <h4>${moduleDone ? '🏝️ Ты прошёл весь модуль!' : '🌴 Отличная работа!'}</h4>
+                <p style="color:#fff;font-size:1.1rem;margin:15px 0;">
+                    ${moduleDone 
+                        ? 'Ты освоил тему "' + currentModule.title + '". Теперь доступен следующий модуль!' 
+                        : 'Следующий урок: <strong>' + nextLesson.title + '</strong>'}
+                </p>
+                <p style="color:rgba(255,255,255,0.7);font-size:0.95rem;">Заработано XP: ${user.xp} | Серия: ${user.streak} дней</p>
+            </div>
+        `;
+        checkBtn.classList.add('hidden');
+        nextBtn.classList.remove('hidden');
+        nextBtn.textContent = moduleDone ? 'Вернуться к карте →' : 'Следующий урок →';
+
+        nextBtn.onclick = () => {
+            if (moduleDone) {
+                modal.classList.add('hidden');
+                location.reload();
+            } else {
+                currentLesson = nextLesson;
+                questionsQueue = [...currentLesson.questions];
+                wrongQueue = [];
+                currentQuestionIndex = 0;
+                showingTheory = true;
+                renderTheory();
+                nextBtn.onclick = null;
+            }
+        };
     }
 
-    closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+    closeBtn.addEventListener('click', () => {
+        modal.classList.add('hidden');
+        location.reload();
+    });
 
     function startInfinitePractice() {
         currentModule = INFINITE_PRACTICE;
         currentLesson = { id: "inf.1", title: "Случайные слова" };
-        questionsQueue = generateRandomQuestions(10);
+        questionsQueue = generateRandomQuestions(15);
+        wrongQueue = [];
         currentQuestionIndex = 0;
         showingTheory = false;
         modal.classList.remove('hidden');
@@ -485,11 +616,64 @@ function initCourse(currentUser) {
 }
 
 /* ============================================================
-   5. СЛОВАРЬ
+   5. СЛОВАРЬ (с категориями и пагинацией)
    ============================================================ */
 function initDictionary() {
     const searchInput = document.getElementById('dict-search');
     const resultsContainer = document.getElementById('dict-results');
+
+    const categories = [
+        { id: 'all', label: 'Все' },
+        { id: 'noun', label: 'Существительные' },
+        { id: 'verb', label: 'Глаголы' },
+        { id: 'adj', label: 'Прилагательные' },
+        { id: 'adv', label: 'Наречия' },
+        { id: 'pronoun', label: 'Местоимения' },
+        { id: 'number', label: 'Числа' },
+        { id: 'question', label: 'Вопросы' },
+        { id: 'greeting', label: 'Этикет' },
+        { id: 'phrase', label: 'Фразы' },
+        { id: 'slang', label: 'Сленг' },
+        { id: 'interjection', label: 'Междометия' },
+        { id: 'preposition', label: 'Предлоги' },
+        { id: 'conjunction', label: 'Союзы' },
+        { id: 'particle', label: 'Частицы' },
+        { id: 'name', label: 'Имена' }
+    ];
+
+    let activeCategory = 'all';
+    let displayedCount = 0;
+    const PAGE_SIZE = 60;
+    let currentFiltered = [];
+
+    // Рендер фильтров
+    const filtersContainer = document.createElement('div');
+    filtersContainer.className = 'category-filters';
+    categories.forEach(cat => {
+        const btn = document.createElement('button');
+        btn.className = `category-btn ${cat.id === 'all' ? 'active' : ''}`;
+        btn.textContent = cat.label;
+        btn.dataset.cat = cat.id;
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.category-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            activeCategory = cat.id;
+            displayedCount = 0;
+            renderWords(searchInput.value);
+        });
+        filtersContainer.appendChild(btn);
+    });
+    searchInput.parentElement.insertAdjacentElement('afterend', filtersContainer);
+
+    // Кнопка "Показать ещё"
+    const loadMoreBtn = document.createElement('button');
+    loadMoreBtn.className = 'load-more-btn hidden';
+    loadMoreBtn.textContent = 'Показать ещё 60 слов';
+    loadMoreBtn.addEventListener('click', () => {
+        displayedCount += PAGE_SIZE;
+        renderWords(searchInput.value, true);
+    });
+    resultsContainer.insertAdjacentElement('afterend', loadMoreBtn);
 
     function normalizeForSearch(str) {
         return str.toLowerCase()
@@ -497,20 +681,34 @@ function initDictionary() {
             .replace(/ō/g, 'oo').replace(/ū/g, 'uu');
     }
 
-    function renderWords(filter = "") {
-        resultsContainer.innerHTML = "";
+    function renderWords(filter = "", append = false) {
+        if (!append) {
+            resultsContainer.innerHTML = "";
+            displayedCount = PAGE_SIZE;
+        }
+
         const normalizedFilter = normalizeForSearch(filter);
-        const filtered = TALOSI_DATA.words.filter(w =>
-            normalizeForSearch(w.talosi).includes(normalizedFilter) ||
-            w.ru.toLowerCase().includes(filter.toLowerCase())
-        );
+        const filtered = TALOSI_DATA.words.filter(w => {
+            const matchCat = activeCategory === 'all' || w.type === activeCategory;
+            const matchSearch = !filter || 
+                normalizeForSearch(w.talosi).includes(normalizedFilter) || 
+                w.ru.toLowerCase().includes(filter.toLowerCase());
+            return matchCat && matchSearch;
+        });
+
+        currentFiltered = filtered;
 
         if (filtered.length === 0) {
             resultsContainer.innerHTML = '<p style="text-align:center;opacity:0.6;grid-column:1/-1;color:#fff;">Ничего не найдено</p>';
+            loadMoreBtn.classList.add('hidden');
             return;
         }
 
-        filtered.forEach(word => {
+        const start = append ? displayedCount - PAGE_SIZE : 0;
+        const end = append ? displayedCount : PAGE_SIZE;
+        const slice = filtered.slice(start, end);
+
+        slice.forEach(word => {
             const card = document.createElement('div');
             card.className = "word-card";
             card.innerHTML = `
@@ -522,14 +720,26 @@ function initDictionary() {
             `;
             resultsContainer.appendChild(card);
         });
+
+        if (filtered.length > displayedCount) {
+            loadMoreBtn.classList.remove('hidden');
+            loadMoreBtn.textContent = `Показать ещё (осталось ${filtered.length - displayedCount})`;
+        } else {
+            loadMoreBtn.classList.add('hidden');
+        }
     }
 
-    searchInput.addEventListener('input', (e) => renderWords(e.target.value));
+    let debounceTimer;
+    searchInput.addEventListener('input', (e) => {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => renderWords(e.target.value), 200);
+    });
+
     renderWords();
 }
 
 /* ============================================================
-   6. ПЕРЕВОДЧИК (ИСПРАВЛЕННЫЙ)
+   6. ПЕРЕВОДЧИК (с правильными знаками ¿ ¡)
    ============================================================ */
 function initTranslator() {
     const source = document.getElementById('source-text');
@@ -539,7 +749,7 @@ function initTranslator() {
 
     const ruIndex = new Map();
     const talosiIndex = new Map();
-    
+
     TALOSI_DATA.words.forEach(w => {
         const ruKey = w.ru.toLowerCase().split(',')[0].trim();
         if (!ruIndex.has(ruKey)) ruIndex.set(ruKey, []);
@@ -565,47 +775,38 @@ function initTranslator() {
     });
 
     function translateText(originalText, isRussian) {
-        // Сохраняем структуру предложений и знаков препинания
-        // Разбиваем текст на токены: слова, знаки препинания, пробелы
-        const tokens = originalText.match(/[\wāēīōū]+|[^\w\s]|[ \n]+/g) || [];
-        
+        const sentences = originalText.split(/(?<=[.!?])\s+/);
+        const translatedSentences = sentences.map(sent => translateSentence(sent, isRussian));
+        target.textContent = translatedSentences.join(' ');
+    }
+
+    function translateSentence(sentence, isRussian) {
+        if (!sentence.trim()) return '';
+
+        // Определяем тип предложения
+        const isQuestion = /\?\s*$/.test(sentence) || /¿/.test(sentence);
+        const isExclamation = /!\s*$/.test(sentence) && !isQuestion;
+
+        // Извлекаем "тело" предложения без знаков препинания
+        let body = sentence.replace(/[¿¡?!.]+/g, '').trim();
+        if (!body) return sentence;
+
+        const tokens = body.match(/[\wāēīōū]+|[^\w\sāēīōū]+|[ \n]+/g) || [];
         let resultTokens = [];
         let notes = [];
 
         tokens.forEach(token => {
-            // Если это пробел или перенос строки - оставляем как есть
             if (/^[ \n]+$/.test(token)) {
                 resultTokens.push(token);
                 return;
             }
 
-            // Если это знак препинания
-            if (/^[^\w\sāēīōū]+$/.test(token)) {
-                // Обработка испанских знаков вопросов/восклицаний
-                if (token === '?' && isRussian) {
-                    resultTokens.push('¿');
-                } else if (token === '!' && isRussian) {
-                    // Проверяем, было ли начало предложения восклицательным
-                    // Для простоты пока ставим ¡ если видим ! в русском тексте
-                    resultTokens.push('¡'); 
-                } else if (token === '¿' && !isRussian) {
-                    resultTokens.push('?');
-                } else if (token === '¡' && !isRussian) {
-                    resultTokens.push('!');
-                } else {
-                    resultTokens.push(token);
-                }
-                return;
-            }
-
-            // Это слово
             const cleanWord = token.toLowerCase();
-            
+
             if (isRussian) {
-                // РУССКИЙ -> TALOSI
                 let found = null;
                 for (const [key, list] of ruIndex.entries()) {
-                    if (key === cleanWord || key.startsWith(cleanWord + ' ') || key.includes(cleanWord)) {
+                    if (key === cleanWord || key.includes(cleanWord)) {
                         found = list[0];
                         break;
                     }
@@ -616,15 +817,9 @@ function initTranslator() {
                     resultTokens.push(adapted);
                     notes.push(`«${cleanWord}» → ${adapted}`);
                 } else {
-                    let outWord = found.talosi;
-                    // Эвристика множественного числа
-                    if (/(ы|и|а|я)$/.test(cleanWord) && !['ai', 'eo', 'sewa', 'aika'].includes(outWord)) {
-                        if (!outWord.endsWith('ka') && !outWord.endsWith('ke')) outWord += 'ka';
-                    }
-                    resultTokens.push(outWord);
+                    resultTokens.push(found.talosi);
                 }
             } else {
-                // TALOSI -> РУССКИЙ
                 let base = cleanWord;
                 let suffixInfo = '';
 
@@ -647,11 +842,38 @@ function initTranslator() {
             }
         });
 
-        target.textContent = resultTokens.join('');
+        let translatedBody = resultTokens.join('');
+        let punctuation = '';
+
+        if (isRussian) {
+            // РУССКИЙ → TALOSI: добавляем ¿ ¡ в начало, сохраняем ? ! в конце
+            if (isQuestion) {
+                translatedBody = '¿' + translatedBody;
+                punctuation = ' we?';
+                // Проверяем, есть ли ha- слово (спец. вопрос) — тогда we не нужен
+                const hasHaWord = /haka|hama|halo|hata|hawe|hana/i.test(body);
+                if (hasHaWord) punctuation = '?';
+            } else if (isExclamation) {
+                translatedBody = '¡' + translatedBody;
+                punctuation = '!';
+            } else {
+                punctuation = '.';
+            }
+        } else {
+            // TALOSI → РУССКИЙ: убираем ¿ ¡ из начала
+            if (isQuestion) {
+                punctuation = '?';
+            } else if (isExclamation) {
+                punctuation = '!';
+            } else {
+                punctuation = '.';
+            }
+        }
+
         grammarNote.textContent = notes.length ? notes.join(' • ') : 'Перевод выполнен';
+        return translatedBody + punctuation;
     }
 
-    /* Адаптация заимствований */
     function adaptWord(ruWord) {
         let res = '';
         for (const char of ruWord) {
