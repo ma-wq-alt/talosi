@@ -1,12 +1,11 @@
 /**
  * TALOSI APP v7.0 — ПОЛНЫЙ ФАЙЛ
+ * - Рабочий плеер (anthem.mp3 из репозитория)
  * - Исправленный переводчик (гибрид: SERVICE_WORDS + пост-обработка)
- * - Жёсткий приоритет служебных слов (aonoha больше не лезет вместо ao)
- * - Удаление дублей слов в результате
- * - Правильный порядок частиц mo/wa/ao
- * - Расширенный список служебных слов
  * - Только XP (без жизней и серий)
- * - anthem.mp3 из репозитория (кнопка загрузки удалена из HTML)
+ * - Без location.reload()
+ * - Динамические примеры в теории
+ * - Автогенерация доп. вопросов
  * - SPA-навигация, авторизация, словарь с категориями
  */
 
@@ -183,7 +182,7 @@ function initNavigation() {
 }
 
 /* ============================================================
-   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР
+   4. МУЗЫКАЛЬНЫЙ ПЛЕЕР (РАБОЧИЙ)
    ============================================================ */
 function initMusicPlayer() {
     const audio = new Audio();
@@ -195,8 +194,8 @@ function initMusicPlayer() {
     const lyricsDisplay = document.getElementById('lyrics-display');
 
     let isPlaying = false;
-    let audioReady = false;
 
+    // Рендер текста гимна
     if (TALOSI_DATA.anthem && lyricsDisplay) {
         lyricsDisplay.innerHTML = TALOSI_DATA.anthem.lyrics.map(line =>
             `<div class="lyric-line">
@@ -208,61 +207,66 @@ function initMusicPlayer() {
 
     // Загружаем anthem.mp3 из репозитория
     audio.src = 'anthem.mp3';
-    audio.preload = 'auto';
+    audio.preload = 'metadata';
+
+    audio.addEventListener('loadedmetadata', () => {
+        durTimeEl.textContent = formatTime(audio.duration);
+        console.log('✅ Метаданные загружены, длительность:', audio.duration);
+    });
 
     audio.addEventListener('canplaythrough', () => {
-        audioReady = true;
         console.log('✅ Гимн готов к воспроизведению');
-    }, { once: true });
+    });
 
     audio.addEventListener('error', (e) => {
-        console.error('❌ Ошибка загрузки anthem.mp3. Проверь что файл лежит в корне репозитория.');
-    }, { once: true });
+        console.error('❌ Ошибка загрузки anthem.mp3:', audio.error);
+        console.error('Проверь ссылку: https://talosi.pages.dev/anthem.mp3');
+    });
 
     playBtn.addEventListener('click', async () => {
-        if (!audioReady) {
-            try {
-                audio.load();
+        try {
+            if (isPlaying) {
+                audio.pause();
+                icon.classList.replace('fa-pause', 'fa-play');
+                isPlaying = false;
+            } else {
+                // Если аудио ещё не готово — ждём
+                if (audio.readyState < 2) {
+                    console.log('⏳ Загрузка аудио...');
+                    await new Promise((resolve, reject) => {
+                        audio.addEventListener('canplaythrough', resolve, { once: true });
+                        audio.addEventListener('error', reject, { once: true });
+                        audio.load();
+                    });
+                }
                 await audio.play();
-                audioReady = true;
+                icon.classList.replace('fa-play', 'fa-pause');
                 isPlaying = true;
-                icon.classList.replace('fa-play', 'fa-pause');
-                return;
-            } catch (err) {
-                console.error('Не удалось загрузить anthem.mp3');
-                return;
             }
+        } catch (err) {
+            console.error('❌ Ошибка воспроизведения:', err);
+            alert('Не удалось воспроизвести гимн. Проверь что файл anthem.mp3 доступен по адресу https://talosi.pages.dev/anthem.mp3');
         }
-
-        if (isPlaying) {
-            audio.pause();
-            icon.classList.replace('fa-pause', 'fa-play');
-        } else {
-            try {
-                await audio.play();
-                icon.classList.replace('fa-play', 'fa-pause');
-            } catch (err) {
-                console.error('Ошибка воспроизведения:', err);
-            }
-        }
-        isPlaying = !isPlaying;
     });
 
     audio.addEventListener('timeupdate', () => {
-        if (audio.duration) seekSlider.value = (audio.currentTime / audio.duration) * 100;
+        if (audio.duration) {
+            seekSlider.value = (audio.currentTime / audio.duration) * 100;
+        }
         currTimeEl.textContent = formatTime(audio.currentTime);
     });
-
-    audio.addEventListener('loadedmetadata', () => durTimeEl.textContent = formatTime(audio.duration));
 
     audio.addEventListener('ended', () => {
         isPlaying = false;
         icon.classList.replace('fa-pause', 'fa-play');
         seekSlider.value = 0;
+        currTimeEl.textContent = "0:00";
     });
 
     seekSlider.addEventListener('input', () => {
-        if (audio.duration) audio.currentTime = (seekSlider.value / 100) * audio.duration;
+        if (audio.duration) {
+            audio.currentTime = (seekSlider.value / 100) * audio.duration;
+        }
     });
 
     function formatTime(seconds) {
@@ -925,7 +929,7 @@ function initDictionary() {
 }
 
 /* ============================================================
-   7. ПЕРЕВОДЧИК (ГИБРИД: SERVICE_WORDS + ПОСТ-ОБРАБОТКА)
+   7. ПЕРЕВОДЧИК (ГИБРИД)
    ============================================================ */
 function initTranslator() {
     const source = document.getElementById('source-text');
@@ -950,7 +954,6 @@ function initTranslator() {
         }
     });
 
-    // СЛУЖЕБНЫЕ СЛОВА — ПРИОРИТЕТ НАД СЛОВАРЁМ
     const SERVICE_WORDS = {
         'не': { type: 'negation', value: 'ao' },
         'нет': { type: 'negation', value: 'ao' },
@@ -1032,7 +1035,7 @@ function initTranslator() {
             tokens.forEach(token => {
                 const lowerToken = token.toLowerCase();
 
-                // ЖЁСТКИЙ ПРИОРИТЕТ: если слово служебное — НЕ ИЩЕМ В СЛОВАРЕ
+                // ЖЁСТКИЙ ПРИОРИТЕТ: служебное слово — НЕ ИЩЕМ В СЛОВАРЕ
                 if (SERVICE_WORDS[lowerToken]) {
                     const service = SERVICE_WORDS[lowerToken];
                     if (service.type === 'negation') {
@@ -1043,7 +1046,7 @@ function initTranslator() {
                         resultTokens.push(service.value);
                     }
                     notes.push(`«${token}» → ${service.value}`);
-                    return; // ВАЖНО: не идём дальше, не лезем в словарь
+                    return;
                 }
 
                 const found = findWordSmart(lowerToken);
@@ -1051,7 +1054,6 @@ function initTranslator() {
                 if (found) {
                     let word = found.talosi;
 
-                    // Правило инфинитива: первый глагол при местоимении — без -ke
                     if (found.type === 'verb' && word.endsWith('ke')) {
                         const prevWord = resultTokens[resultTokens.length - 1];
                         const isAfterPronoun = ['ai', 'eo', 'sewa', 'aika', 'luowa', 'sewaka'].includes(prevWord);
@@ -1060,13 +1062,11 @@ function initTranslator() {
                         }
                     }
 
-                    // Вставляем частицу времени перед глаголом
                     if (tenseParticle && found.type === 'verb') {
                         resultTokens.push(tenseParticle);
                         tenseParticle = '';
                     }
 
-                    // Вставляем отрицание перед глаголом
                     if (hasNegation && (found.type === 'verb' || word === 'se')) {
                         resultTokens.push('ao');
                         hasNegation = false;
@@ -1084,7 +1084,6 @@ function initTranslator() {
                 resultTokens.push('ao');
             }
 
-            // Добавляем связку se если нужно
             if (resultTokens.length >= 2) {
                 const first = resultTokens[0];
                 const second = resultTokens[1];
@@ -1094,7 +1093,6 @@ function initTranslator() {
                 }
             }
 
-            // ПОСТ-ОБРАБОТКА: удаляем дубли
             resultTokens = removeDuplicates(resultTokens);
 
         } else {
@@ -1230,7 +1228,6 @@ function initTranslator() {
         return fixed || 'talo';
     }
 
-    // Удаление дубликатов подряд идущих слов
     function removeDuplicates(arr) {
         const result = [];
         for (let i = 0; i < arr.length; i++) {
